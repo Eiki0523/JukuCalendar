@@ -212,10 +212,6 @@ export const Calendar = forwardRef<CalendarHandle, Props>(function Calendar(
                     onSelect={onSelect}
                     onLongPressStudent={toggleHighlight}
                     targetOf={targetOf}
-                    onShowArrow={(el, l) => {
-                      const t = targetOf.get(l.id);
-                      if (t) showArrow(el, t, derived.students.get(l.studentId)?.color ?? '#555');
-                    }}
                   />
                 );
               })}
@@ -268,10 +264,9 @@ interface CellProps {
   onSelect: (date: string) => void;
   onLongPressStudent: (id: string) => void;
   targetOf: Map<string, Lesson>;
-  onShowArrow: (el: HTMLElement, l: Lesson) => void;
 }
 
-function DayCell({ date, today, selected, bandSpace, lessons, derived, highlightId, onSelect, onLongPressStudent, targetOf, onShowArrow }: CellProps) {
+function DayCell({ date, today, selected, bandSpace, lessons, derived, highlightId, onSelect, onLongPressStudent, targetOf }: CellProps) {
   const d = fromKey(date);
   const wd = d.getDay();
   const holiday = holidayName(date);
@@ -295,7 +290,6 @@ function DayCell({ date, today, selected, bandSpace, lessons, derived, highlight
           highlightId={highlightId}
           onLongPress={() => onLongPressStudent(l.studentId)}
           hasTarget={targetOf.has(l.id)}
-          onShowArrow={(el) => onShowArrow(el, l)}
         />
       ))}
     </div>
@@ -308,14 +302,12 @@ function CellLesson({
   highlightId,
   onLongPress,
   hasTarget,
-  onShowArrow,
 }: {
   lesson: Lesson;
   derived: Derived;
   highlightId: string | null;
   onLongPress: () => void;
   hasTarget: boolean;
-  onShowArrow: (el: HTMLElement) => void;
 }) {
   const s = derived.students.get(l.studentId);
   const color = s?.color ?? '#999';
@@ -338,14 +330,11 @@ function CellLesson({
         background: isHi ? tint(color, 0.18) : undefined,
         opacity: dim ? 0.28 : moved ? 0.38 : 1,
       }}
+      // 名前のタップは日付のマスのタップと同じ（詳細が開く）。長押しだけ「強調」
       onClick={(e) => {
         if (lp.consume()) {
           e.stopPropagation();
           return;
-        }
-        if (moved) {
-          e.stopPropagation();
-          onShowArrow(e.currentTarget);
         }
       }}
     >
