@@ -10,13 +10,15 @@ import { useSwipeDown } from './useSwipeDown.ts';
 
 interface Props {
   date: string;
+  /** 振替済みのお休みをタップ: 詳細を閉じて、カレンダーに振替先までの矢印を出す */
+  onShowTransfer: (lessonId: string) => void;
   derived: Derived;
   height: number;
   onClose: () => void;
   onChangeDate: (date: string) => void;
 }
 
-export function DaySheet({ date, derived, height, onClose, onChangeDate }: Props) {
+export function DaySheet({ date, derived, height, onClose, onChangeDate, onShowTransfer }: Props) {
   const { data, openLessonEditor, openTestEditor } = useApp();
   const lessons = derived.lessons
     .filter((l) => l.date === date)
@@ -82,9 +84,9 @@ export function DaySheet({ date, derived, height, onClose, onChangeDate }: Props
         })}
         {lessons.length === 0 && tests.length === 0 && <div className="empty">予定はありません</div>}
         {lessons.map((l) => (
-          <SheetLesson key={l.id} lesson={l} derived={derived} />
+          <SheetLesson key={l.id} lesson={l} derived={derived} onShowTransfer={onShowTransfer} />
         ))}
-        <div className="hint center">タップで編集・振替 ／ 長押しでその生徒を強調</div>
+        <div className="hint center">タップで編集・振替（振替済みは振替先へ矢印） ／ 長押しでその生徒を強調</div>
       </div>
       <div className="sheet-nav">
         <button className="btn nav" onClick={() => onChangeDate(addDays(date, -1))}>‹</button>
@@ -94,7 +96,7 @@ export function DaySheet({ date, derived, height, onClose, onChangeDate }: Props
   );
 }
 
-function SheetLesson({ lesson: l, derived }: { lesson: Lesson; derived: Derived }) {
+function SheetLesson({ lesson: l, derived, onShowTransfer }: { lesson: Lesson; derived: Derived; onShowTransfer: (id: string) => void }) {
   const { data, openLessonEditor, highlightId, setHighlightId } = useApp();
   const s = derived.students.get(l.studentId);
   const color = s?.color ?? '#999';
@@ -112,7 +114,9 @@ function SheetLesson({ lesson: l, derived }: { lesson: Lesson; derived: Derived 
         {...lp.handlers}
         onClick={() => {
           if (lp.consume()) return;
-          openLessonEditor({ lesson: l });
+          // 振替済みのお休みは編集するものがないので、振替先までの矢印を出す
+          if (absent && targets.length) onShowTransfer(l.id);
+          else openLessonEditor({ lesson: l });
         }}
       >
         <div className="time">{l.start}〜{l.end}</div>

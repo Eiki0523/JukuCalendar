@@ -199,6 +199,11 @@ export default function App() {
                   derived={derived}
                   height={sheetH}
                   onClose={() => setSheetOpen(false)}
+                  onShowTransfer={(id) => {
+                    setSheetOpen(false);
+                    // 詳細が閉じて画面の高さが戻ってから矢印を出す
+                    setTimeout(() => calRef.current?.showArrowFor(id), 60);
+                  }}
                   onChangeDate={(d) => {
                     setSelected(d);
                     calRef.current?.scrollToDate(d);

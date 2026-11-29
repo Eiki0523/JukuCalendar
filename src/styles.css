@@ -328,5 +328,6 @@ section h3 { font-size: 15px; margin: 0 0 6px; padding-bottom: 4px; border-botto
 .sheet-row.pending .note.status { color: var(--red); font-weight: 700; }
 /* 振替元から振替先への山なりの矢印 */
 .transfer-arrow { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5; overflow: visible; }
-.transfer-arrow path.line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 600; animation: drawArrow 0.45s ease-out; }
-@keyframes drawArrow { from { stroke-dashoffset: 600; } to { stroke-dashoffset: 0; } }
+/* 線を描くアニメーション。pathLength=1 にしてあるので、長い矢印でも途中で切れない */
+.transfer-arrow path.line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; animation: drawArrow 0.45s ease-out; }
+@keyframes drawArrow { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }

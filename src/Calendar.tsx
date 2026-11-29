@@ -15,6 +15,8 @@ const LANE_H = 16;
 
 export interface CalendarHandle {
   scrollToDate: (date: string, smooth?: boolean) => void;
+  /** 振替元のコマから振替先まで矢印を出す */
+  showArrowFor: (lessonId: string) => void;
 }
 
 interface Props {
@@ -93,12 +95,13 @@ export const Calendar = forwardRef<CalendarHandle, Props>(function Calendar(
     const a2 = ang + Math.PI + 0.45;
     const head = `M ${x2 + 9 * Math.cos(a1)} ${y2 + 9 * Math.sin(a1)} L ${x2} ${y2} L ${x2 + 9 * Math.cos(a2)} ${y2 + 9 * Math.sin(a2)}`;
     setArrow({ d: `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`, head, color });
-    // 両方が見えるようにスクロール（入りきらないときは振替先へ）
+    // 両方が見えるようにスクロール
     const top = Math.min(y1, y2) - h / 2 - 24;
     const bottom = Math.max(y1, y2) + 24;
     const viewH = el.clientHeight - bottomSpace;
     if (top < el.scrollTop || bottom > el.scrollTop + viewH) {
-      el.scrollTo({ top: bottom - top <= viewH ? Math.max(0, top) : Math.max(0, y2 - 80), behavior: 'smooth' });
+      // 入りきらないときは、振替先が下の端に来るようにして、矢印をできるだけ見せる
+      el.scrollTo({ top: Math.max(0, bottom - top <= viewH ? top : bottom - viewH), behavior: 'smooth' });
     }
   };
 
@@ -147,7 +150,15 @@ export const Calendar = forwardRef<CalendarHandle, Props>(function Calendar(
     if (idx === undefined || !scroller.current) return;
     scroller.current.scrollTo({ top: idx * ROW_H, behavior: smooth ? 'smooth' : 'auto' });
   };
-  useImperativeHandle(ref, () => ({ scrollToDate }));
+  useImperativeHandle(ref, () => ({
+    scrollToDate,
+    showArrowFor: (lessonId: string) => {
+      const from = body.current?.querySelector<HTMLElement>(`[data-lid="${lessonId}"]`);
+      const to = targetOf.get(lessonId);
+      const l = derived.lessons.find((x) => x.id === lessonId);
+      if (from && to && l) showArrow(from, to, derived.students.get(l.studentId)?.color ?? '#555');
+    },
+  }));
 
   useLayoutEffect(() => {
     const idx = rowIndex.get(weekStart(today)) ?? 0;
@@ -232,7 +243,7 @@ export const Calendar = forwardRef<CalendarHandle, Props>(function Calendar(
         })}
         {arrow && (
           <svg className="transfer-arrow" width="100%" height="100%">
-            <path className="line" d={arrow.d} stroke={arrow.color} />
+            <path className="line" d={arrow.d} stroke={arrow.color} pathLength={1} />
             <path d={arrow.head} stroke={arrow.color} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         )}
