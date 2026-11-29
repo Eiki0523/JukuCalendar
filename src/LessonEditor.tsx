@@ -77,9 +77,11 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
     if (!absent) {
       const cand = { id: editing?.id, date, start, end };
       const who = (ls: Lesson[]) => ls.map((c) => `${studentName(data, c.studentId)}（${c.start}〜${c.end}）`).join('、');
-      const conflicts = findConflicts(data, cand);
+      // 振替元のコマは保存と同時に「お休み」になるので、重なり・空きのチェックから外す
+      const leaving = new Set(init.transferUses?.map((u) => u.fromLessonId) ?? []);
+      const conflicts = findConflicts(data, cand).filter((l) => !leaving.has(l.id));
       if (conflicts.length && !confirm(`${who(conflicts)}と時間が被っています。\nこのまま登録しますか？`)) return null;
-      const tight = findTightNeighbors(data, cand);
+      const tight = findTightNeighbors(data, cand).filter((l) => !leaving.has(l.id));
       if (tight.length && !confirm(`${who(tight)}との間が${TIGHT_GAP_MIN}分以下です。\nこのまま登録しますか？`)) return null;
     }
     const transfer = usedTotal >= minutes && usedTotal > 0;
@@ -232,7 +234,8 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
             <span>生徒</span>
             {students.length === 0 ? (
               <div className="hint">先に生徒を登録してください</div>
-            ) : isTransferMode ? (
+            ) : editing || isTransferMode ? (
+              // もうある授業は生徒を変えない（コマ目の数え方や預かりがずれるので。間違えたら消して入れ直す）
               <div className="student-fixed" style={{ color: student?.color }}>{student?.name}</div>
             ) : (
               <Reel

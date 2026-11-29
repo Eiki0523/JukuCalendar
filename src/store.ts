@@ -47,16 +47,15 @@ export function listSnapshots(): Snapshot[] {
   }
 }
 
-/** 1日1回、自動でスナップショットを残す（直近7日分） */
+/**
+ * 1日1回、自動でスナップショットを残す（直近7日分）。
+ * その日に最初に開いたときの状態を残し、あとからの操作では上書きしない（間違えた操作の前に戻れるように）。
+ */
 function snapshotDaily(data: AppData) {
   const snaps = listSnapshots();
   const now = new Date();
-  const entry = { savedAt: now.toISOString(), data };
-  if (snaps[0] && toKey(new Date(snaps[0].savedAt)) === toKey(now)) {
-    snaps[0] = entry;
-  } else {
-    snaps.unshift(entry);
-  }
+  if (snaps[0] && toKey(new Date(snaps[0].savedAt)) === toKey(now)) return;
+  snaps.unshift({ savedAt: now.toISOString(), data });
   try {
     localStorage.setItem(SNAP_KEY, JSON.stringify(snaps.slice(0, MAX_SNAPSHOTS)));
   } catch {

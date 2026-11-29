@@ -37,7 +37,9 @@ export function generateForRule(rule: WeeklyRule, lessons: Lesson[], throughMont
 
   for (let m = startMonth; m <= lastMonth; m = addMonths(m, 1)) {
     const existing = lessons.filter((l) => l.ruleId === rule.id && l.quotaMonth === m);
-    let need = rule.perMonth - existing.length;
+    // 消したコマ（skipDates）もその月の1回として数える。数えないと、ルールを変えたときに別の日へ補充されてしまう
+    const skipped = rule.skipDates.filter((d) => monthOf(d) === m && !existing.some((l) => l.date === d)).length;
+    let need = rule.perMonth - existing.length - skipped;
     if (need <= 0) continue;
     const taken = new Set(existing.map((l) => l.date));
     for (const date of daysInMonth(m)) {
@@ -360,7 +362,8 @@ export function koushuStats(data: AppData, pack: KoushuPack, today: string): Kou
   const pending = creditsFor(data, pack.studentId).filter(
     (c) => c.lesson.koushuId === pack.id && c.remaining > 0,
   ).length;
-  return { pack, done, planned, pending, unscheduled: Math.max(0, pack.count - scheduled.length) };
+  // 振替未定のコマは「振替未定」で数えるので、「まだ入れていない」には含めない
+  return { pack, done, planned, pending, unscheduled: Math.max(0, pack.count - scheduled.length - pending) };
 }
 
 // ---------------------------------------------------------------- 月ごとの回数

@@ -11,6 +11,7 @@ import {
   findTightNeighbors,
   isTransfer,
   koushuIndexMap,
+  koushuStats,
   layoutWeekBands,
   monthStats,
   regularLabel,
@@ -160,4 +161,31 @@ test('講習の何コマ目', () => {
   assert.equal(m.get('y'), 1);
   assert.equal(m.get('x'), 2);
   assert.equal(m.has('z'), false);
+});
+
+test('消したコマは、ルールを変えても別の日に補充しない', () => {
+  // 2026年10月は木曜が5回（1, 8, 15, 22, 29）。22日を消してから、10/5 に時刻を変える
+  let d = ensureGenerated(withRule({}), '2026-10');
+  const del = d.lessons.find((l) => l.date === '2026-10-22')!;
+  d = deleteLesson(d, del.id);
+  d = applyRuleChange(d, { ...d.rules[0], start: '18:00' }, '2026-10-05', '2026-10');
+  const oct = d.lessons.filter((l) => l.quotaMonth === '2026-10').map((l) => `${l.date} ${l.start}`).sort();
+  // 5週目（29日）に補充されない
+  assert.deepEqual(oct, ['2026-10-01 17:00', '2026-10-08 18:00', '2026-10-15 18:00']);
+});
+
+test('講習: 振替未定のコマを「まだ入れていない」に二重で数えない', () => {
+  const data = emptyData();
+  data.students.push({ id: 's1', name: '生徒A', color: '#f00', online: false, lessonMinutes: 60, memo: '' });
+  const pack = { id: 'k1', studentId: 's1', season: 'winter' as const, year: 2026, count: 3, memo: '' };
+  data.koushu.push(pack);
+  const base = { studentId: 's1', kind: 'koushu' as const, koushuId: 'k1', status: 'scheduled' as const, creditUses: [], note: '', start: '10:00', end: '11:00' };
+  data.lessons.push(
+    { ...base, id: 'a', date: '2026-12-24' },
+    { ...base, id: 'b', date: '2026-12-25', status: 'absent' },
+  );
+  const st = koushuStats(data, pack, '2026-12-01');
+  assert.equal(st.planned, 1);
+  assert.equal(st.pending, 1);
+  assert.equal(st.unscheduled, 1);
 });

@@ -25,10 +25,6 @@ export function StudentPage({ studentId, onClose }: { studentId: string; onClose
   const credits = creditsFor(data, s.id).filter((c) => c.remaining > 0);
   const packs = data.koushu.filter((k) => k.studentId === s.id).sort((a, b) => b.year - a.year);
   const tests = data.tests.filter((t) => t.studentId === s.id && t.endDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate));
-  const upcoming = data.lessons
-    .filter((l) => l.studentId === s.id && l.date >= today)
-    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
-    .slice(0, 12);
   const thisMonth = monthOf(today);
   const months = [thisMonth, addMonths(thisMonth, 1)];
 
@@ -223,22 +219,6 @@ export function StudentPage({ studentId, onClose }: { studentId: string; onClose
             </div>
           ))}
           <button className="btn block" onClick={() => openTestEditor({ studentId: s.id })}>＋テスト等を追加</button>
-        </section>
-
-        <section>
-          <h3>これからの予定</h3>
-          {upcoming.length === 0 && <div className="muted">ありません</div>}
-          {upcoming.map((l) => (
-            <div className={`list-row clickable ${l.status === 'absent' ? 'faded' : ''}`} key={l.id} onClick={() => jumpToDate(l.date)}>
-              <div>
-                {shortDate(l.date)}（{WEEKDAY_JA[new Date(l.date + 'T00:00').getDay()]}） {l.start}〜{l.end}
-                {l.kind === 'extra' && ' ➕'}
-                {l.kind === 'koushu' && ' 講習'}
-                {l.status === 'absent' && ' （振替）'}
-              </div>
-              <span className="muted">›</span>
-            </div>
-          ))}
         </section>
       </div>
     </div>
