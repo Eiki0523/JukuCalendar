@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { TestEvent } from './types.ts';
 import { useApp, type TestEditorInit } from './context.ts';
 import { newId } from './logic.ts';
+import { useSwipeDown } from './useSwipeDown.ts';
 
 export function TestEditor({ init, onClose }: { init: TestEditorInit; onClose: () => void }) {
   const { data, update, today } = useApp();
@@ -26,15 +27,18 @@ export function TestEditor({ init, onClose }: { init: TestEditorInit; onClose: (
     onClose();
   };
 
+  // 下スワイプで閉じる（入力した内容は保存しない）
+  const swipe = useSwipeDown(onClose, 90);
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal" ref={swipe.sheetRef} style={swipe.dragStyle} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <button className="btn link" onClick={onClose}>キャンセル</button>
           <div className="modal-title">{t ? 'テスト等を編集' : 'テスト等を追加'}</div>
           <button className="btn link strong" onClick={save}>保存</button>
         </div>
-        <div className="modal-body">
+        <div className="modal-body" ref={swipe.scrollRef}>
           <label className="field">
             <span>生徒</span>
             <select value={studentId} onChange={(e) => setStudentId(e.target.value)}>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import type { PointerEvent } from 'react';
 import type { Lesson } from './types.ts';
 import { useApp } from './context.ts';
@@ -6,6 +6,7 @@ import { addDays, duration, longDate, shortDate } from './date.ts';
 import { holidayName, lessonMarks, tint, type Derived } from './display.ts';
 import { autoNotes, transferTargets } from './logic.ts';
 import { useLongPress } from './useLongPress.ts';
+import { useSwipeDown } from './useSwipeDown.ts';
 
 interface Props {
   date: string;
@@ -25,52 +26,8 @@ export function DaySheet({ date, derived, height, onClose, onChangeDate }: Props
   );
   const holiday = holidayName(date);
 
-  // 下スワイプで閉じる。どこを触っても OK（一覧がスクロール途中なら、まず上までスクロールしてから）
-  const [dragY, setDragY] = useState(0);
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  useEffect(() => {
-    const el = sheetRef.current;
-    if (!el) return;
-    let lastY = 0;
-    let base: number | null = null; // 引っぱり始めた位置
-    let dy = 0;
-    const start = (e: TouchEvent) => {
-      lastY = e.touches[0].clientY;
-      base = null;
-      dy = 0;
-    };
-    const move = (e: TouchEvent) => {
-      const y = e.touches[0].clientY;
-      const list = listRef.current;
-      const inList = list?.contains(e.target as Node);
-      if (base === null && y > lastY && (!inList || list!.scrollTop <= 0)) base = lastY;
-      lastY = y;
-      if (base === null) return;
-      e.preventDefault(); // 一覧のスクロールやページのバウンドを止める
-      dy = Math.max(0, y - base);
-      setDragY(dy);
-    };
-    const end = () => {
-      if (base === null) return;
-      base = null;
-      if (dy > 70) closeRef.current();
-      dy = 0;
-      setDragY(0);
-    };
-    el.addEventListener('touchstart', start, { passive: true });
-    el.addEventListener('touchmove', move, { passive: false });
-    el.addEventListener('touchend', end);
-    el.addEventListener('touchcancel', end);
-    return () => {
-      el.removeEventListener('touchstart', start);
-      el.removeEventListener('touchmove', move);
-      el.removeEventListener('touchend', end);
-      el.removeEventListener('touchcancel', end);
-    };
-  }, []);
+  // 下スワイプで閉じる（どこを触っても OK）
+  const { sheetRef, scrollRef: listRef, dragY, setDragY } = useSwipeDown(onClose);
 
   // パソコンのマウスは、上のつまみ部分をドラッグ
   const drag = useRef<number | null>(null);

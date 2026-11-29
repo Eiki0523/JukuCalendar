@@ -193,7 +193,7 @@ section h3 { font-size: 15px; margin: 0 0 6px; padding-bottom: 4px; border-botto
 .modal {
   background: #fff; width: 100%; max-width: 640px; max-height: 92%;
   border-top-left-radius: 14px; border-top-right-radius: 14px; display: flex; flex-direction: column;
-  animation: slideUp 0.2s ease-out; padding-bottom: env(safe-area-inset-bottom);
+  animation: slideUp 0.2s ease-out; padding-bottom: env(safe-area-inset-bottom); transition: transform 0.2s ease-out;
 }
 .modal-head, .page-head {
   display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid var(--line);
@@ -305,10 +305,19 @@ section h3 { font-size: 15px; margin: 0 0 6px; padding-bottom: 4px; border-botto
 }
 .reel-input.show, .field .reel input.reel-input.show { opacity: 1; pointer-events: auto; }
 
-/* 生徒を選ぶリール（名前は生徒の色） */
-.reel.student-reel .reel-item { font-size: 17px; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.55; }
-.reel.student-reel .reel-item.on { opacity: 1; }
+/* 生徒を選ぶ（タップで一覧） */
+.student-picker { border: 1px solid #ccc; border-radius: 8px; background: #fff; overflow: hidden; }
+.picker-btn, .picker-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; border: none; background: none;
+  padding: 10px 12px; font-size: 17px; text-align: left;
+}
+.picker-list { border-top: 1px solid var(--line); max-height: 300px; overflow-y: auto; }
+.picker-item { border-bottom: 1px solid var(--line); font-size: 16px; }
+.picker-item:last-child { border-bottom: none; }
+.picker-item.on { background: #f4f4f6; font-weight: 700; }
+.student-picker .grow { flex: 1; min-width: 0; }
 .student-fixed { font-size: 18px; font-weight: 700; padding: 6px 0; }
 /* カレンダーは別のタブに行っても残しておく（詳細やスクロール位置を保つ） */
 .cal-page { display: contents; }
 .cal-page.hidden { display: none; }
+.student-picker .dot { margin-top: 0; }

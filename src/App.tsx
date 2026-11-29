@@ -13,16 +13,47 @@ import { PendingTab, SettingsTab, StudentsTab } from './Tabs.tsx';
 
 type Tab = 'calendar' | 'students' | 'pending' | 'settings';
 
+/**
+ * 開いている画面の状態。iPhone は別のアプリに切り替えている間にページを捨てることがあるので、
+ * 戻ってきたときに同じ画面を開き直せるよう sessionStorage に残す（入力途中の内容までは戻らない）。
+ */
+interface UiState {
+  tab: Tab;
+  selected: string | null;
+  sheetOpen: boolean;
+  studentPage: string | null;
+  lessonEditor: LessonEditorInit | null;
+  testEditor: TestEditorInit | null;
+}
+const UI_KEY = 'jukucalendar:ui';
+function loadUi(): Partial<UiState> {
+  try {
+    return JSON.parse(sessionStorage.getItem(UI_KEY) ?? '{}') as Partial<UiState>;
+  } catch {
+    return {};
+  }
+}
+
 export default function App() {
   const { data, update, saveError } = useAppData();
   const [today, setToday] = useState(todayKey());
-  const [tab, setTab] = useState<Tab>('calendar');
+  const [ui0] = useState(loadUi);
+  const [tab, setTab] = useState<Tab>(ui0.tab ?? 'calendar');
   const [visibleMonth, setVisibleMonth] = useState(today.slice(0, 7));
-  const [selected, setSelected] = useState<string | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [studentPage, setStudentPage] = useState<string | null>(null);
-  const [lessonEditor, setLessonEditor] = useState<LessonEditorInit | null>(null);
-  const [testEditor, setTestEditor] = useState<TestEditorInit | null>(null);
+  const [selected, setSelected] = useState<string | null>(ui0.selected ?? null);
+  const [sheetOpen, setSheetOpen] = useState(ui0.sheetOpen ?? false);
+  const [studentPage, setStudentPage] = useState<string | null>(ui0.studentPage ?? null);
+  const [lessonEditor, setLessonEditor] = useState<LessonEditorInit | null>(ui0.lessonEditor ?? null);
+  const [testEditor, setTestEditor] = useState<TestEditorInit | null>(ui0.testEditor ?? null);
+
+  useEffect(() => {
+    const ui: UiState = { tab, selected, sheetOpen, studentPage, lessonEditor, testEditor };
+    try {
+      sessionStorage.setItem(UI_KEY, JSON.stringify(ui));
+    } catch {
+      /* 残せなくても困らない */
+    }
+  }, [tab, selected, sheetOpen, studentPage, lessonEditor, testEditor]);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [viewportH, setViewportH] = useState(window.innerHeight);
   const calRef = useRef<CalendarHandle>(null);

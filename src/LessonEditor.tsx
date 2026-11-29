@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
-import type { CreditUse, Lesson, LessonKind } from './types.ts';
+import type { CreditUse, Lesson, LessonKind, Student } from './types.ts';
 import { KIND_LABEL, SEASON_LABEL } from './types.ts';
 import { useApp, type LessonEditorInit } from './context.ts';
 import { addMinutes, duration, longDate, monthOf, shortDate } from './date.ts';
 import { autoNotes, creditsFor, deleteLesson, findConflicts, findTightNeighbors, newId, TIGHT_GAP_MIN, transferTargets } from './logic.ts';
 import { studentName } from './display.ts';
 import { NumField } from './NumField.tsx';
-import { DEFAULT_START, MinutesReel, Reel, TimeReel } from './TimeReel.tsx';
+import { DEFAULT_START, MinutesReel, TimeReel } from './TimeReel.tsx';
+import { useSwipeDown } from './useSwipeDown.ts';
 
 export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClose: () => void }) {
   const { data, update, today, openStudent, openLessonEditor, jumpToDate } = useApp();
@@ -130,15 +131,18 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
     .filter((x): x is Lesson => !!x);
   const notes = live ? autoNotes(data, live) : [];
 
+  // 下スワイプで閉じる（入力した内容は保存しない）
+  const swipe = useSwipeDown(onClose, 90);
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal" ref={swipe.sheetRef} style={swipe.dragStyle} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <button className="btn link" onClick={onClose}>キャンセル</button>
           <div className="modal-title">{editing ? '授業' : isTransferMode ? '振替先を入れる' : '授業を追加'}</div>
           <button className="btn link strong" onClick={save}>保存</button>
         </div>
-        <div className="modal-body">
+        <div className="modal-body" ref={swipe.scrollRef}>
           {live && (
             <div className="lesson-summary" style={{ borderColor: student?.color }}>
               <div className="sum-title">
@@ -238,13 +242,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
               // もうある授業は生徒を変えない（コマ目の数え方や預かりがずれるので。間違えたら消して入れ直す）
               <div className="student-fixed" style={{ color: student?.color }}>{student?.name}</div>
             ) : (
-              <Reel
-                className="student-reel"
-                width="100%"
-                items={students.map((x) => ({ value: x.id, label: x.name, color: x.color }))}
-                value={studentId}
-                onChange={changeStudent}
-              />
+              <StudentPicker students={students} value={studentId} onChange={changeStudent} />
             )}
           </div>
 
@@ -372,6 +370,39 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** 生徒を選ぶ。タップすると一覧が開き、選ぶと閉じる */
+function StudentPicker({ students, value, onChange }: { students: Student[]; value: string; onChange: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const cur = students.find((s) => s.id === value);
+  return (
+    <div className="student-picker">
+      <button className="picker-btn" onClick={() => setOpen(!open)}>
+        <span className="dot" style={{ background: cur?.color ?? '#ccc' }} />
+        <span className="grow" style={{ color: cur?.color, fontWeight: 700 }}>{cur?.name ?? '選んでください'}</span>
+        <span className="muted">{open ? '▲' : '▼'}</span>
+      </button>
+      {open && (
+        <div className="picker-list no-swipe">
+          {students.map((s) => (
+            <button
+              key={s.id}
+              className={`picker-item ${s.id === value ? 'on' : ''}`}
+              onClick={() => {
+                onChange(s.id);
+                setOpen(false);
+              }}
+            >
+              <span className="dot" style={{ background: s.color }} />
+              <span className="grow" style={{ color: s.color }}>{s.online ? '💻' : ''}{s.name}</span>
+              {s.id === value && <span>✓</span>}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
