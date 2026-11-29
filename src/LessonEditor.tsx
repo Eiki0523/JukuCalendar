@@ -1,0 +1,376 @@
+import { useMemo, useState } from 'react';
+import type { CreditUse, Lesson, LessonKind } from './types.ts';
+import { KIND_LABEL, SEASON_LABEL } from './types.ts';
+import { useApp, type LessonEditorInit } from './context.ts';
+import { addMinutes, duration, longDate, monthOf, shortDate } from './date.ts';
+import { autoNotes, creditsFor, deleteLesson, findConflicts, newId, transferTargets } from './logic.ts';
+import { studentName } from './display.ts';
+import { NumField } from './NumField.tsx';
+
+export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClose: () => void }) {
+  const { data, update, today, openStudent, openLessonEditor, jumpToDate } = useApp();
+  const editing = init.lesson;
+  const isTransferMode = !!init.transferUses?.length;
+  const students = data.students.filter((s) => !s.archived || s.id === editing?.studentId);
+
+  const [studentId, setStudentId] = useState(editing?.studentId ?? init.studentId ?? students[0]?.id ?? '');
+  const student = data.students.find((s) => s.id === studentId);
+  const baseMin = student?.lessonMinutes ?? 60;
+
+  const [kind, setKind] = useState<LessonKind>(editing?.kind ?? init.kind ?? 'regular');
+  const [koushuId, setKoushuId] = useState(editing?.koushuId ?? init.koushuId ?? '');
+  const [date, setDate] = useState(editing?.date ?? init.date ?? today);
+  const [start, setStart] = useState(editing?.start ?? init.start ?? data.settings.timePresets[0] ?? '17:00');
+  const initialMin = editing
+    ? duration(editing.start, editing.end)
+    : isTransferMode
+      ? init.transferUses!.reduce((s, u) => s + u.minutes, 0)
+      : baseMin;
+  const [minutes, setMinutes] = useState(initialMin);
+  const [uses, setUses] = useState<CreditUse[]>(editing?.creditUses ?? init.transferUses ?? []);
+  const [note, setNote] = useState(editing?.note ?? '');
+  const [absorbDismissed, setAbsorbDismissed] = useState(false);
+
+  // 編集中のコマの最新の状態（振替未定にした直後なども反映）
+  const live = editing ? (data.lessons.find((l) => l.id === editing.id) ?? editing) : undefined;
+  const absent = live?.status === 'absent';
+
+  const end = addMinutes(start, minutes);
+  const packs = data.koushu.filter((k) => k.studentId === studentId);
+  const credits = useMemo(
+    () => (studentId ? creditsFor(data, studentId, editing?.id) : []),
+    [data, studentId, editing?.id],
+  );
+  const usable = credits.filter(
+    (c) => c.lesson.id !== editing?.id && (c.remaining > 0 || uses.some((u) => u.fromLessonId === c.lesson.id)),
+  );
+  const usedTotal = uses.reduce((s, u) => s + u.minutes, 0);
+  const extraMin = minutes - baseMin;
+  const showAbsorb =
+    !isTransferMode && !absent && extraMin > 0 && usedTotal < extraMin && usable.length > 0 && !absorbDismissed;
+
+  const changeStudent = (id: string) => {
+    setStudentId(id);
+    setUses(isTransferMode ? uses : []);
+    setKoushuId('');
+    const s = data.students.find((x) => x.id === id);
+    if (s && !editing && !isTransferMode) setMinutes(s.lessonMinutes);
+  };
+
+  const setUse = (fromLessonId: string, min: number) => {
+    const rest = uses.filter((u) => u.fromLessonId !== fromLessonId);
+    setUses(min > 0 ? [...rest, { fromLessonId, minutes: min }] : rest);
+  };
+
+  /** 入力内容からコマを作る（保存前のチェック込み）。問題があれば null */
+  const build = (): Lesson | null => {
+    if (!studentId) return alert('生徒を選んでください'), null;
+    if (minutes <= 0) return alert('終了時刻が開始時刻より前になっています'), null;
+    if (kind === 'koushu' && !koushuId) return alert('どの講習のコマか選んでください'), null;
+    for (const u of uses) {
+      const c = credits.find((x) => x.lesson.id === u.fromLessonId);
+      if (c && u.minutes > c.remaining) {
+        return alert(`${shortDate(c.lesson.date)}の預かりは残り${c.remaining}分です`), null;
+      }
+    }
+    if (!absent) {
+      const conflicts = findConflicts(data, { id: editing?.id, date, start, end });
+      if (conflicts.length) {
+        const who = conflicts.map((c) => `${studentName(data, c.studentId)}（${c.start}〜${c.end}）`).join('、');
+        if (!confirm(`${who}と時間が被っています。\nこのまま登録しますか？`)) return null;
+      }
+    }
+    const transfer = usedTotal >= minutes && usedTotal > 0;
+    // 通常授業は「何月分か」を記録（自動作成のコマは日付を動かしても元の月のまま）。振替は元の月で数える
+    const quotaMonth = kind === 'regular' && !transfer ? (editing?.quotaMonth ?? monthOf(date)) : undefined;
+    return {
+      id: editing?.id ?? newId(),
+      studentId,
+      date,
+      start,
+      end,
+      kind,
+      status: live?.status ?? 'scheduled',
+      ruleId: editing?.ruleId,
+      quotaMonth,
+      koushuId: kind === 'koushu' ? koushuId : undefined,
+      creditUses: uses.filter((u) => u.minutes > 0),
+      note: note.trim(),
+      edited: editing ? true : undefined,
+    };
+  };
+
+  const save = () => {
+    const lesson = build();
+    if (!lesson) return;
+    const sourceIds = new Set(init.transferUses?.map((u) => u.fromLessonId) ?? []);
+    update((d) => {
+      const lessons = d.lessons
+        .filter((l) => l.id !== lesson.id)
+        .map((l) => (sourceIds.has(l.id) && l.status !== 'absent' ? { ...l, status: 'absent' as const, edited: true } : l));
+      return { ...d, lessons: [...lessons, lesson] };
+    });
+    onClose();
+  };
+
+  const setStatus = (status: Lesson['status']) =>
+    update((d) => ({
+      ...d,
+      lessons: d.lessons.map((x) => (x.id === editing!.id ? { ...x, status, edited: true } : x)),
+    }));
+
+  const presetMinutes = Array.from(new Set([baseMin, 60, 80, 90, 120])).sort((a, b) => a - b);
+  const targets = live && absent ? transferTargets(data, live.id) : [];
+  const ownCredit = live && absent ? creditsFor(data, live.studentId).find((c) => c.lesson.id === live.id) : undefined;
+  const sources = (live?.creditUses ?? [])
+    .map((u) => data.lessons.find((x) => x.id === u.fromLessonId))
+    .filter((x): x is Lesson => !!x);
+  const notes = live ? autoNotes(data, live) : [];
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <button className="btn link" onClick={onClose}>キャンセル</button>
+          <div className="modal-title">{editing ? '授業' : isTransferMode ? '振替先を入れる' : '授業を追加'}</div>
+          <button className="btn link strong" onClick={save}>保存</button>
+        </div>
+        <div className="modal-body">
+          {live && (
+            <div className="lesson-summary" style={{ borderColor: student?.color }}>
+              <div className="sum-title">
+                <span style={{ color: student?.color, fontWeight: 800 }}>{student?.name}</span>
+                <span className="muted">　{longDate(live.date)} {live.start}〜{live.end}</span>
+              </div>
+              {absent && (
+                <div className="note status">
+                  {targets.length ? `振替済み → ${targets.map((t) => shortDate(t.date)).join('・')}` : '振替未定（預かりコマ）'}
+                  {ownCredit && ownCredit.remaining > 0 && targets.length > 0 && `　残り${ownCredit.remaining}分預かり`}
+                </div>
+              )}
+              {notes.map((n) => (
+                <div className="note" key={n}>{n}</div>
+              ))}
+              <div className="row-wrap actions">
+                {!absent && (
+                  <>
+                    <button
+                      className="btn small primary"
+                      onClick={() =>
+                        openLessonEditor({
+                          studentId: live.studentId,
+                          date: live.date,
+                          start: live.start,
+                          kind: live.kind,
+                          koushuId: live.koushuId,
+                          transferUses: [{ fromLessonId: live.id, minutes: duration(live.start, live.end) }],
+                        })
+                      }
+                    >
+                      🔁 振替
+                    </button>
+                    <button
+                      className="btn small"
+                      onClick={() => {
+                        if (confirm(`${student?.name}の${shortDate(live.date)}を「振替未定」にして、預かりコマにしますか？`)) {
+                          setStatus('absent');
+                          onClose();
+                        }
+                      }}
+                    >
+                      振替未定
+                    </button>
+                  </>
+                )}
+                {targets.map((t) => (
+                  <button key={t.id} className="btn small primary" onClick={() => jumpToDate(t.date)}>
+                    振替先 {shortDate(t.date)} へ
+                  </button>
+                ))}
+                {absent && ownCredit && ownCredit.remaining > 0 && (
+                  <button
+                    className="btn small primary"
+                    onClick={() =>
+                      openLessonEditor({
+                        studentId: live.studentId,
+                        kind: live.kind,
+                        koushuId: live.koushuId,
+                        transferUses: [{ fromLessonId: live.id, minutes: ownCredit.remaining }],
+                      })
+                    }
+                  >
+                    振替先を入れる
+                  </button>
+                )}
+                {absent && targets.length === 0 && (
+                  <button className="btn small" onClick={() => setStatus('scheduled')}>お休みを取り消す</button>
+                )}
+                {sources.map((src) => (
+                  <button key={src.id} className="btn small" onClick={() => jumpToDate(src.date)}>
+                    振替元 {shortDate(src.date)} へ
+                  </button>
+                ))}
+                <button className="btn small" onClick={() => openStudent(live.studentId)}>生徒ページへ</button>
+              </div>
+            </div>
+          )}
+
+          {isTransferMode && (
+            <div className="info">
+              振替元:{' '}
+              {init.transferUses!.map((u) => {
+                const src = data.lessons.find((l) => l.id === u.fromLessonId);
+                return src ? `${longDate(src.date)} ${src.start}（${u.minutes}分）` : '';
+              })}
+              <br />
+              保存すると振替元は薄く表示され、タップで振替先に移動できます。
+            </div>
+          )}
+
+          <label className="field">
+            <span>生徒</span>
+            <select value={studentId} onChange={(e) => changeStudent(e.target.value)} disabled={isTransferMode}>
+              {students.length === 0 && <option value="">（先に生徒を登録してください）</option>}
+              {students.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </label>
+
+          <div className="field">
+            <span>種類</span>
+            <div className="seg">
+              {(['regular', 'extra', 'koushu'] as LessonKind[]).map((k) => (
+                <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
+                  {k === 'extra' ? '➕' : ''}
+                  {KIND_LABEL[k]}
+                </button>
+              ))}
+            </div>
+          </div>
+          {kind === 'koushu' && (
+            <label className="field">
+              <span>講習</span>
+              {packs.length === 0 ? (
+                <div className="hint">生徒ページで講習（何コマ買ったか）を先に登録してください</div>
+              ) : (
+                <select value={koushuId} onChange={(e) => setKoushuId(e.target.value)}>
+                  <option value="">選んでください</option>
+                  {packs.map((p) => (
+                    <option key={p.id} value={p.id}>{p.year} {SEASON_LABEL[p.season]}（{p.count}コマ）</option>
+                  ))}
+                </select>
+              )}
+            </label>
+          )}
+
+          <label className="field">
+            <span>日付</span>
+            <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          </label>
+
+          <div className="field">
+            <span>開始</span>
+            <div className="row-wrap">
+              <input type="time" value={start} step={300} onChange={(e) => e.target.value && setStart(e.target.value)} />
+              {data.settings.timePresets.map((p) => (
+                <button key={p} className={`chip ${start === p ? 'on' : ''}`} onClick={() => setStart(p)}>{p}</button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field">
+            <span>時間</span>
+            <div className="row-wrap">
+              {presetMinutes.map((m) => (
+                <button key={m} className={`chip ${minutes === m ? 'on' : ''}`} onClick={() => setMinutes(m)}>{m}分</button>
+              ))}
+              <span className="muted">終了</span>
+              <input
+                type="time"
+                value={end}
+                step={300}
+                onChange={(e) => e.target.value && setMinutes(duration(start, e.target.value))}
+              />
+            </div>
+            {student && <div className="hint">{student.name}の1コマは{baseMin}分</div>}
+          </div>
+
+          {showAbsorb && (
+            <div className="absorb">
+              <div className="absorb-title">いつもより{extraMin}分長いです。どこから{extraMin - usedTotal}分取りますか？</div>
+              {usable
+                .filter((c) => c.remaining > 0)
+                .map((c) => (
+                  <button
+                    key={c.lesson.id}
+                    className="btn block"
+                    onClick={() =>
+                      setUse(
+                        c.lesson.id,
+                        Math.min(c.remaining, extraMin - usedTotal + (uses.find((u) => u.fromLessonId === c.lesson.id)?.minutes ?? 0)),
+                      )
+                    }
+                  >
+                    {shortDate(c.lesson.date)} {c.lesson.start}の預かり（残り{c.remaining}分）
+                  </button>
+                ))}
+              <button className="btn block muted" onClick={() => setAbsorbDismissed(true)}>預かりから取らない</button>
+            </div>
+          )}
+
+          {usable.length > 0 && !absent && (
+            <div className="field">
+              <span>預かりコマ</span>
+              <div className="credit-list">
+                {usable.map((c) => {
+                  const u = uses.find((x) => x.fromLessonId === c.lesson.id);
+                  return (
+                    <div key={c.lesson.id} className="credit-row">
+                      <div>
+                        {shortDate(c.lesson.date)} {c.lesson.start}（{c.total}分・残り{c.remaining}分）
+                      </div>
+                      <div className="row-wrap">
+                        <NumField value={u?.minutes ?? 0} min={0} max={c.remaining} step={5} fallback={0} onChange={(n) => setUse(c.lesson.id, n)} />
+                        <span className="muted">分使う</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {usedTotal > 0 && (
+                <div className="hint">
+                  {usedTotal >= minutes
+                    ? '🔁 振替のコマとして表示されます'
+                    : `備考に「〇/〇振替分から${usedTotal}分吸収」と自動で表示されます`}
+                </div>
+              )}
+            </div>
+          )}
+
+          <label className="field">
+            <span>メモ</span>
+            <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="例: 10/28 用事" />
+          </label>
+
+          {editing && (
+            <button
+              className="btn block danger"
+              onClick={() => {
+                const msg = targets.length
+                  ? 'このコマは振替元です。削除すると振替先の「〇/〇分の振替」表示が消えます。削除しますか？'
+                  : 'このコマを削除しますか？';
+                if (confirm(msg)) {
+                  update((d) => deleteLesson(d, editing.id));
+                  onClose();
+                }
+              }}
+            >
+              このコマを削除
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

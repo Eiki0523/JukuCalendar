@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>JukuCalendar</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // エラーで真っ白になったとき、原因を画面に出す（古いブラウザでも動く書き方）
+      (function () {
+        function show(msg) {
+          var box = document.getElementById('boot-error');
+          if (!box) {
+            box = document.createElement('pre');
+            box.id = 'boot-error';
+            box.style.cssText =
+              'white-space:pre-wrap;word-break:break-all;margin:12px;padding:12px;border:2px solid #e0201b;' +
+              'border-radius:8px;background:#fff5f5;color:#900;font-size:13px;position:relative;z-index:9999';
+            box.textContent = 'エラーが起きました（この画面をスクショしてください）\n' + navigator.userAgent + '\n';
+            document.body.insertBefore(box, document.body.firstChild);
+          }
+          box.textContent += '\n' + msg;
+        }
+        window.addEventListener('error', function (e) {
+          show((e.message || 'error') + (e.filename ? '\n  ' + e.filename + ':' + e.lineno + ':' + e.colno : ''));
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          show('Promise: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason));
+        });
+        // 5秒たっても画面が出なければ知らせる
+        setTimeout(function () {
+          var root = document.getElementById('root');
+          if (root && !root.firstChild) show('5秒たっても画面が表示されませんでした（スクリプトが読み込めていない可能性）');
+        }, 5000);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

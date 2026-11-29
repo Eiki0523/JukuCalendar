@@ -1,0 +1,144 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { emptyData, type AppData, type Lesson, type WeeklyRule } from '../src/types.ts';
+import {
+  applyRuleChange,
+  autoNotes,
+  conflictIds,
+  creditsFor,
+  deleteLesson,
+  ensureGenerated,
+  isTransfer,
+  koushuIndexMap,
+  layoutWeekBands,
+  monthStats,
+  regularLabel,
+  transferTargets,
+  visibleLessons,
+} from '../src/logic.ts';
+
+function withRule(rule: Partial<WeeklyRule>): AppData {
+  const data = emptyData();
+  data.students.push({ id: 's1', name: '生徒A', color: '#f00', online: false, lessonMinutes: 60, memo: '' });
+  data.rules.push({
+    id: 'r1',
+    studentId: 's1',
+    weekday: 4, // 木
+    start: '17:00',
+    minutes: 60,
+    perMonth: 4,
+    fromDate: '2026-10-01',
+    skipDates: [],
+    ...rule,
+  });
+  return data;
+}
+
+test('5週ある月でも月4回まで（最後の週は入らない）', () => {
+  // 2026年10月の木曜: 1, 8, 15, 22, 29
+  const d = ensureGenerated(withRule({}), '2026-10');
+  const dates = d.lessons.map((l) => l.date).sort();
+  assert.deepEqual(dates, ['2026-10-01', '2026-10-08', '2026-10-15', '2026-10-22']);
+  assert.equal(d.lessons[0].end, '18:00');
+  assert.equal(d.rules[0].generatedThrough, '2026-10');
+});
+
+test('作成済みの月は、削除しても埋め直さない', () => {
+  let d = ensureGenerated(withRule({}), '2026-10');
+  d = deleteLesson(d, d.lessons.find((l) => l.date === '2026-10-08')!.id);
+  d = ensureGenerated(d, '2026-11');
+  assert.equal(d.lessons.filter((l) => l.quotaMonth === '2026-10').length, 3);
+  assert.equal(d.lessons.filter((l) => l.quotaMonth === '2026-11').length, 4);
+});
+
+test('ルール変更は今日以降の未変更コマだけ作り直す', () => {
+  let d = ensureGenerated(withRule({}), '2026-11');
+  const edited = d.lessons.find((l) => l.date === '2026-11-19')!;
+  d = { ...d, lessons: d.lessons.map((l) => (l.id === edited.id ? { ...l, note: 'メモ', edited: true } : l)) };
+  // 2026-11-10 にルールを火曜 18:15 へ変更
+  d = applyRuleChange(d, { ...d.rules[0], weekday: 2, start: '18:15' }, '2026-11-10', '2026-11');
+  const nov = d.lessons.filter((l) => l.quotaMonth === '2026-11').map((l) => `${l.date} ${l.start}`).sort();
+  // 11/5（過去）と 11/19（編集済み）は残り、残り2回を 11/10 以降の火曜（10, 17）で埋める
+  assert.deepEqual(nov, ['2026-11-05 17:00', '2026-11-10 18:15', '2026-11-17 18:15', '2026-11-19 17:00']);
+  // 10月はそのまま
+  assert.equal(d.lessons.filter((l) => l.quotaMonth === '2026-10').length, 4);
+});
+
+test('振替: 元のコマは預かりになり、振替先から辿れる', () => {
+  let d = ensureGenerated(withRule({}), '2026-10');
+  const src = d.lessons.find((l) => l.date === '2026-10-08')!;
+  const target: Lesson = {
+    id: 't1', studentId: 's1', date: '2026-10-10', start: '17:00', end: '18:00', kind: 'regular',
+    status: 'scheduled', creditUses: [{ fromLessonId: src.id, minutes: 60 }], note: '',
+  };
+  d = { ...d, lessons: d.lessons.map((l) => (l.id === src.id ? { ...l, status: 'absent' as const } : l)).concat(target) };
+  assert.equal(isTransfer(target), true);
+  assert.deepEqual(autoNotes(d, target), ['10/8（10月2コマ目）分の振替']);
+  assert.deepEqual(transferTargets(d, src.id).map((l) => l.id), ['t1']);
+  assert.equal(creditsFor(d, 's1')[0].remaining, 0);
+  // 10月の回数は振替元を含めて4のまま
+  const st = monthStats(d, 's1', '2026-10');
+  assert.equal(st.regular, 4);
+  assert.equal(st.absent, 1);
+});
+
+test('延長: 預かりコマから30分吸収', () => {
+  let d = ensureGenerated(withRule({}), '2026-10');
+  const src = d.lessons.find((l) => l.date === '2026-10-08')!;
+  d = { ...d, lessons: d.lessons.map((l) => (l.id === src.id ? { ...l, status: 'absent' as const } : l)) };
+  const ext = d.lessons.find((l) => l.date === '2026-10-15')!;
+  const extended = { ...ext, end: '18:30', creditUses: [{ fromLessonId: src.id, minutes: 30 }] };
+  d = { ...d, lessons: d.lessons.map((l) => (l.id === ext.id ? extended : l)) };
+  assert.equal(isTransfer(extended), false);
+  assert.deepEqual(autoNotes(d, extended), ['10月3コマ目', '10/8（10月2コマ目）振替分から30分吸収']);
+  assert.equal(creditsFor(d, 's1')[0].remaining, 30);
+  // 編集中のコマ自身の使用分は除外できる
+  assert.equal(creditsFor(d, 's1', ext.id)[0].remaining, 60);
+});
+
+test('時間の重なり検出', () => {
+  const base = { studentId: 's1', kind: 'regular' as const, status: 'scheduled' as const, creditUses: [], note: '' };
+  const ls: Lesson[] = [
+    { ...base, id: 'a', date: '2026-10-01', start: '17:00', end: '18:00' },
+    { ...base, id: 'b', date: '2026-10-01', start: '17:30', end: '18:30' },
+    { ...base, id: 'c', date: '2026-10-01', start: '18:30', end: '19:30' },
+    { ...base, id: 'd', date: '2026-10-01', start: '17:00', end: '18:00', status: 'absent' },
+  ];
+  assert.deepEqual([...conflictIds(ls)].sort(), ['a', 'b']);
+});
+
+test('帯: 週をまたぐテスト期間と、重なる予定の段分け', () => {
+  // 2026-11-29(日)〜12-05(土) の週
+  const items = [
+    { id: 'long', startDate: '2026-11-27', endDate: '2026-12-02' }, // 前の週から続く
+    { id: 'over', startDate: '2026-12-01', endDate: '2026-12-03' }, // long と重なる → 2段目
+    { id: 'after', startDate: '2026-12-04', endDate: '2026-12-08' }, // 1段目が空いている → 1段目、次の週へ続く
+  ];
+  const { segments, lanes } = layoutWeekBands('2026-11-29', items);
+  const by = Object.fromEntries(segments.map((s) => [s.item.id, s]));
+  assert.equal(lanes, 2);
+  assert.deepEqual([by.long.col, by.long.span, by.long.lane, by.long.isStart, by.long.isEnd], [0, 4, 0, false, true]);
+  assert.deepEqual([by.over.col, by.over.span, by.over.lane], [2, 3, 1]);
+  assert.deepEqual([by.after.col, by.after.span, by.after.lane, by.after.isEnd], [5, 2, 0, false]);
+});
+
+test('通常コマの「何月何コマ目」と退塾後の非表示', () => {
+  let d = ensureGenerated(withRule({}), '2026-10');
+  const third = d.lessons.find((l) => l.date === '2026-10-15')!;
+  assert.equal(regularLabel(d, third), '10月3コマ目');
+  d = { ...d, students: d.students.map((s) => ({ ...s, archived: true, archivedAt: '2026-10-10' })) };
+  assert.deepEqual(visibleLessons(d).map((l) => l.date).sort(), ['2026-10-01', '2026-10-08']);
+});
+
+test('講習の何コマ目', () => {
+  const base = { studentId: 's1', kind: 'koushu' as const, koushuId: 'k1', status: 'scheduled' as const, creditUses: [], note: '', start: '10:00', end: '11:00' };
+  const ls: Lesson[] = [
+    { ...base, id: 'x', date: '2026-12-26' },
+    { ...base, id: 'y', date: '2026-12-24' },
+    { ...base, id: 'z', date: '2026-12-25', status: 'absent' },
+  ];
+  const m = koushuIndexMap(ls);
+  assert.equal(m.get('y'), 1);
+  assert.equal(m.get('x'), 2);
+  assert.equal(m.has('z'), false);
+});
