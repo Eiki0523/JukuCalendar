@@ -8,6 +8,7 @@ import {
   creditsFor,
   deleteLesson,
   ensureGenerated,
+  findTightNeighbors,
   isTransfer,
   koushuIndexMap,
   layoutWeekBands,
@@ -105,6 +106,24 @@ test('時間の重なり検出', () => {
     { ...base, id: 'd', date: '2026-10-01', start: '17:00', end: '18:00', status: 'absent' },
   ];
   assert.deepEqual([...conflictIds(ls)].sort(), ['a', 'b']);
+});
+
+test('前後のコマとの空きが5分以下なら警告', () => {
+  const data = emptyData();
+  data.students.push({ id: 's1', name: '生徒A', color: '#f00', online: false, lessonMinutes: 60, memo: '' });
+  const base = { studentId: 's1', kind: 'regular' as const, status: 'scheduled' as const, creditUses: [], note: '' };
+  data.lessons.push(
+    { ...base, id: 'a', date: '2026-10-01', start: '17:00', end: '18:00' },
+    { ...base, id: 'b', date: '2026-10-01', start: '20:00', end: '21:00' },
+    { ...base, id: 'c', date: '2026-10-01', start: '16:00', end: '17:00', status: 'absent' },
+  );
+  const ids = (start: string, end: string) =>
+    findTightNeighbors(data, { date: '2026-10-01', start, end }).map((l) => l.id).sort();
+  assert.deepEqual(ids('18:05', '19:00'), ['a']); // 5分空き → 警告
+  assert.deepEqual(ids('18:00', '19:55'), ['a', 'b']); // 0分・5分
+  assert.deepEqual(ids('18:06', '19:00'), []); // 6分空き → OK
+  assert.deepEqual(ids('17:30', '18:30'), []); // 重なりは別の警告
+  assert.deepEqual(ids('15:00', '15:58'), []); // お休みのコマは数えない
 });
 
 test('帯: 週をまたぐテスト期間と、重なる予定の段分け', () => {

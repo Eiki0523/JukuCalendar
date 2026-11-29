@@ -4,7 +4,7 @@ import { SEASON_ICON, SEASON_LABEL } from './types.ts';
 import { useApp } from './context.ts';
 import { ColorGrid } from './ColorGrid.tsx';
 import { NumField } from './NumField.tsx';
-import { DEFAULT_START, TimeReel } from './TimeReel.tsx';
+import { DEFAULT_START, MinutesReel, TimeReel } from './TimeReel.tsx';
 import { addMinutes, addMonths, monthOf, shortDate, WEEKDAY_JA } from './date.ts';
 import { applyRuleChange, creditsFor, koushuStats, monthStats, newId, removeRule } from './logic.ts';
 import { horizonMonth } from './store.ts';
@@ -259,6 +259,7 @@ function RuleForm({
   onDelete: () => void;
 }) {
   const [r, setR] = useState(rule);
+  const base = useApp().data.students.find((x) => x.id === rule.studentId)?.lessonMinutes;
   const set = (p: Partial<WeeklyRule>) => setR({ ...r, ...p });
 
   return (
@@ -278,11 +279,11 @@ function RuleForm({
           <span className="tilde">〜</span>
           <span className="end-time">{addMinutes(r.start, r.minutes)}</span>
           <div className="dur-field">
-            <NumField value={r.minutes} min={5} max={600} step={5} onChange={(n) => set({ minutes: n })} />
+            <MinutesReel value={r.minutes} base={base} onChange={(n) => set({ minutes: n })} />
             <span className="muted">分</span>
           </div>
         </div>
-        <div className="hint">長押しで好きな数字を入力できます</div>
+        <div className="hint">リールは長押しで好きな数字を入力できます</div>
       </div>
       <label className="field">
         <span>月の回数</span>

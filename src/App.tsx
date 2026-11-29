@@ -89,10 +89,12 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (tab === 'calendar' && pendingScroll.current) {
-      calRef.current?.scrollToDate(pendingScroll.current, false);
-      pendingScroll.current = null;
-    }
+    if (tab !== 'calendar') return;
+    // 隠している間にスクロール位置が消えるブラウザもあるので、開いていた日へ戻す
+    const target = pendingScroll.current ?? (sheetOpen ? selected : null);
+    if (target) calRef.current?.scrollToDate(target, false);
+    pendingScroll.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
   const ctx: Ctx = {
@@ -119,7 +121,8 @@ export default function App() {
   return (
     <AppCtx.Provider value={ctx}>
       <div className="app">
-        {tab === 'calendar' && (
+        {/* カレンダーは消さずに隠すだけ（ほかのタブから戻っても、開いていた詳細をそのままにする） */}
+        <div className={`cal-page ${tab === 'calendar' ? '' : 'hidden'}`}>
           <>
             <header className="cal-head">
               <div>
@@ -173,7 +176,7 @@ export default function App() {
               )}
             </main>
           </>
-        )}
+        </div>
         {tab === 'students' && (
           <main className="tab-main">
             <StudentsTab />

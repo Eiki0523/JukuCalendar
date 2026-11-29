@@ -3,10 +3,10 @@ import type { CreditUse, Lesson, LessonKind } from './types.ts';
 import { KIND_LABEL, SEASON_LABEL } from './types.ts';
 import { useApp, type LessonEditorInit } from './context.ts';
 import { addMinutes, duration, longDate, monthOf, shortDate } from './date.ts';
-import { autoNotes, creditsFor, deleteLesson, findConflicts, newId, transferTargets } from './logic.ts';
+import { autoNotes, creditsFor, deleteLesson, findConflicts, findTightNeighbors, newId, TIGHT_GAP_MIN, transferTargets } from './logic.ts';
 import { studentName } from './display.ts';
 import { NumField } from './NumField.tsx';
-import { DEFAULT_START, TimeReel } from './TimeReel.tsx';
+import { DEFAULT_START, MinutesReel, Reel, TimeReel } from './TimeReel.tsx';
 
 export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClose: () => void }) {
   const { data, update, today, openStudent, openLessonEditor, jumpToDate } = useApp();
@@ -75,11 +75,12 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
       }
     }
     if (!absent) {
-      const conflicts = findConflicts(data, { id: editing?.id, date, start, end });
-      if (conflicts.length) {
-        const who = conflicts.map((c) => `${studentName(data, c.studentId)}（${c.start}〜${c.end}）`).join('、');
-        if (!confirm(`${who}と時間が被っています。\nこのまま登録しますか？`)) return null;
-      }
+      const cand = { id: editing?.id, date, start, end };
+      const who = (ls: Lesson[]) => ls.map((c) => `${studentName(data, c.studentId)}（${c.start}〜${c.end}）`).join('、');
+      const conflicts = findConflicts(data, cand);
+      if (conflicts.length && !confirm(`${who(conflicts)}と時間が被っています。\nこのまま登録しますか？`)) return null;
+      const tight = findTightNeighbors(data, cand);
+      if (tight.length && !confirm(`${who(tight)}との間が${TIGHT_GAP_MIN}分以下です。\nこのまま登録しますか？`)) return null;
     }
     const transfer = usedTotal >= minutes && usedTotal > 0;
     // 通常授業は「何月分か」を記録（自動作成のコマは日付を動かしても元の月のまま）。振替は元の月で数える
@@ -227,15 +228,22 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
             </div>
           )}
 
-          <label className="field">
+          <div className="field">
             <span>生徒</span>
-            <select value={studentId} onChange={(e) => changeStudent(e.target.value)} disabled={isTransferMode}>
-              {students.length === 0 && <option value="">（先に生徒を登録してください）</option>}
-              {students.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
-          </label>
+            {students.length === 0 ? (
+              <div className="hint">先に生徒を登録してください</div>
+            ) : isTransferMode ? (
+              <div className="student-fixed" style={{ color: student?.color }}>{student?.name}</div>
+            ) : (
+              <Reel
+                className="student-reel"
+                width="100%"
+                items={students.map((x) => ({ value: x.id, label: x.name, color: x.color }))}
+                value={studentId}
+                onChange={changeStudent}
+              />
+            )}
+          </div>
 
           <div className="field">
             <span>種類</span>
@@ -279,14 +287,11 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
               <span className="tilde">〜</span>
               <span className="end-time">{end}</span>
               <div className="dur-field">
-                <NumField value={minutes} min={5} max={600} step={5} onChange={setMinutes} />
+                <MinutesReel value={minutes} base={baseMin} onChange={setMinutes} />
                 <span className="muted">分</span>
               </div>
             </div>
-            <div className="hint">
-              長押しで好きな数字を入力できます
-              {student && `／${student.name}の1コマは${baseMin}分`}
-            </div>
+            <div className="hint">リールは長押しで好きな数字を入力できます</div>
           </div>
 
           {showAbsorb && (

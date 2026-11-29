@@ -287,6 +287,21 @@ export function findConflicts(
   );
 }
 
+/** これ以下の空き時間しかないと警告する（分） */
+export const TIGHT_GAP_MIN = 5;
+
+/** 重なってはいないが、前後のコマとの空きが TIGHT_GAP_MIN 分以下のコマ */
+export function findTightNeighbors(
+  data: AppData,
+  cand: { id?: string; date: string; start: string; end: string },
+): Lesson[] {
+  return visibleLessons(data).filter((l) => {
+    if (l.id === cand.id || l.status !== 'scheduled' || l.date !== cand.date || overlaps(l, cand)) return false;
+    const gap = Math.max(toMinutes(l.start) - toMinutes(cand.end), toMinutes(cand.start) - toMinutes(l.end));
+    return gap <= TIGHT_GAP_MIN;
+  });
+}
+
 /** 重なりのあるコマIDの集合（表示用） */
 export function conflictIds(lessons: Lesson[]): Set<string> {
   const ids = new Set<string>();
