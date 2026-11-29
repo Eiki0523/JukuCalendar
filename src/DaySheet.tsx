@@ -61,7 +61,6 @@ export function DaySheet({ date, derived, height, onClose, onChangeDate, onShowT
           {holiday && <span className="pill red">{holiday}</span>}
           <div className="spacer" />
           <button className="btn small" onClick={() => openTestEditor({ date })}>＋テスト等</button>
-          <button className="btn small primary" onClick={() => openLessonEditor({ date })}>＋授業</button>
         </div>
       </div>
       <div className="sheet-list" ref={listRef}>
@@ -86,7 +85,7 @@ export function DaySheet({ date, derived, height, onClose, onChangeDate, onShowT
         {lessons.map((l) => (
           <SheetLesson key={l.id} lesson={l} derived={derived} onShowTransfer={onShowTransfer} />
         ))}
-        <div className="hint center">タップで編集・振替（振替済みは振替先へ矢印） ／ 長押しでその生徒を強調</div>
+        <div className="hint center">タップで開く ／ 長押しでその生徒を強調</div>
       </div>
       <div className="sheet-nav">
         <button className="btn nav" onClick={() => onChangeDate(addDays(date, -1))}>‹</button>

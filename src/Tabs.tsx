@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
-import type { PointerEvent, ReactNode } from 'react';
 import { useApp } from './context.ts';
 import { addMinutes, monthOf, shortDate, WEEKDAY_JA } from './date.ts';
 import { creditsFor, koushuStats, monthStats, newId } from './logic.ts';
 import { exportBackup, listSnapshots, readBackupFile } from './store.ts';
 import { firstFreeColor } from './ColorGrid.tsx';
+import { SwipeRow } from './SwipeRow.tsx';
 import type { AppData } from './types.ts';
 import { SEASON_ICON, SEASON_LABEL } from './types.ts';
 
@@ -13,9 +13,14 @@ export function StudentsTab() {
   const [showArchived, setShowArchived] = useState(false);
   const list = data.students.filter((s) => !!s.archived === showArchived);
 
+  // 生徒の追加は、ブラウザの入力窓（prompt）ではなく画面の中の入力欄で
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState('');
   const add = () => {
-    const name = prompt('生徒の名前');
-    if (!name?.trim()) return;
+    const name = newName;
+    if (!name.trim()) return;
+    setAdding(false);
+    setNewName('');
     const color = firstFreeColor(data.students.filter((s) => !s.archived).map((s) => s.color));
     const id = newId();
     update((d) => ({
@@ -38,8 +43,21 @@ export function StudentsTab() {
       <div className="tab-title">
         {showArchived ? '退塾した生徒' : '生徒'}
         <div className="spacer" />
-        {!showArchived && <button className="btn small primary" onClick={add}>＋生徒を追加</button>}
+        {!showArchived && !adding && <button className="btn small primary" onClick={() => setAdding(true)}>＋生徒を追加</button>}
       </div>
+      {adding && (
+        <form
+          className="add-student"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
+        >
+          <input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="生徒の名前" />
+          <button type="button" className="btn small" onClick={() => (setAdding(false), setNewName(''))}>やめる</button>
+          <button type="submit" className="btn small primary" disabled={!newName.trim()}>追加</button>
+        </form>
+      )}
       {list.length === 0 && (
         <div className="empty">
           {showArchived ? '退塾した生徒はいません' : '「＋生徒を追加」から登録してください'}
@@ -109,92 +127,6 @@ export function StudentsTab() {
   );
 }
 
-const ACTION_W = 88;
-
-/** 左にスワイプするとボタンが出る行 */
-function SwipeRow({
-  children,
-  onTap,
-  actionLabel,
-  onAction,
-}: {
-  children: ReactNode;
-  onTap: () => void;
-  actionLabel: string;
-  /** true を返したら閉じる */
-  onAction: () => boolean;
-}) {
-  const [x, setX] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const st = useRef<{ x0: number; y0: number; base: number; horizontal: boolean | null; moved: boolean } | null>(null);
-
-  const down = (e: PointerEvent<HTMLDivElement>) => {
-    st.current = { x0: e.clientX, y0: e.clientY, base: x, horizontal: null, moved: false };
-  };
-  const move = (e: PointerEvent<HTMLDivElement>) => {
-    const s = st.current;
-    if (!s) return;
-    const dx = e.clientX - s.x0;
-    const dy = e.clientY - s.y0;
-    if (s.horizontal === null && Math.hypot(dx, dy) > 6) {
-      s.horizontal = Math.abs(dx) > Math.abs(dy);
-      if (s.horizontal) {
-        try {
-          e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {
-          /* 取れなくても動く */
-        }
-        setDragging(true);
-      }
-    }
-    if (s.horizontal) {
-      s.moved = true;
-      setX(Math.max(-ACTION_W * 1.3, Math.min(0, s.base + dx)));
-    }
-  };
-  const up = () => {
-    const s = st.current;
-    st.current = null;
-    setDragging(false);
-    if (!s) return;
-    if (s.moved) {
-      setX(x < -ACTION_W / 2 ? -ACTION_W : 0);
-    } else if (x !== 0) {
-      setX(0); // 開いているときのタップは閉じるだけ
-    } else if (s.horizontal === null) {
-      onTap();
-    }
-  };
-
-  return (
-    <div className="swipe-row">
-      <button
-        className="swipe-action"
-        style={{ width: ACTION_W }}
-        onClick={() => {
-          if (onAction()) setX(0);
-        }}
-      >
-        {actionLabel}
-      </button>
-      <div
-        className="list-row clickable swipe-content"
-        style={{ transform: `translateX(${x}px)`, transition: dragging ? 'none' : 'transform 0.2s' }}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={() => {
-          st.current = null;
-          setDragging(false);
-          setX(x < -ACTION_W / 2 ? -ACTION_W : 0);
-        }}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
 /** 振替待ち（預かりコマ）と、日付が決まっていない講習コマの一覧 */
 export function PendingTab() {
   const { data, today, openLessonEditor, openStudent } = useApp();
@@ -213,7 +145,7 @@ export function PendingTab() {
   return (
     <div className="tab-page">
       <div className="tab-title">振替待ち</div>
-      <div className="hint">振替未定の預かりコマと、まだ日付を入れていない講習コマです。</div>
+      <div className="hint">振替未定のコマと、まだ入れていない講習のコマです。</div>
       {rows.length === 0 && <div className="empty">振替待ちはありません 🎉</div>}
       {rows.map(({ s, credits, packs }) => (
         <section key={s.id} className="pending-block">
@@ -231,7 +163,7 @@ export function PendingTab() {
                 </div>
               </div>
               <button
-                className="btn small primary"
+                className="btn small"
                 onClick={() =>
                   openLessonEditor({
                     studentId: s.id,
@@ -250,7 +182,7 @@ export function PendingTab() {
               <div>
                 {SEASON_ICON[st.pack.season]} {st.pack.year} {SEASON_LABEL[st.pack.season]}
                 <div className="muted small">
-                  {st.pack.count}コマ中 あと{st.unscheduled}コマ 日付未定
+                  {st.pack.count}コマ中 {st.unscheduled}コマ まだ入れていない
                 </div>
               </div>
               <button

@@ -5,6 +5,7 @@ import { useApp } from './context.ts';
 import { ColorGrid } from './ColorGrid.tsx';
 import { NumField } from './NumField.tsx';
 import { DEFAULT_START, MinutesReel, TimeReel } from './TimeReel.tsx';
+import { SwipeRow } from './SwipeRow.tsx';
 import { addMinutes, addMonths, monthOf, shortDate, WEEKDAY_JA } from './date.ts';
 import { applyRuleChange, creditsFor, koushuStats, monthStats, newId, removeRule } from './logic.ts';
 import { horizonMonth } from './store.ts';
@@ -66,10 +67,10 @@ export function StudentPage({ studentId, onClose }: { studentId: string; onClose
               <button className={`btn toggle ${s.online ? 'online' : ''}`} onClick={() => patch({ online: !s.online })}>
                 {s.online ? '💻 オンライン' : '🏫 対面'}
               </button>
-              <NumField value={s.lessonMinutes} min={5} max={600} step={5} fallback={60} onChange={(n) => patch({ lessonMinutes: n })} />
+              <div className="spacer" />
+              <MinutesReel value={s.lessonMinutes} onChange={(n) => patch({ lessonMinutes: n })} />
               <span className="muted">分</span>
             </div>
-            <div className="hint">ボタンを押すと 対面 ⇔ オンライン が切り替わります</div>
           </div>
           <label className="field">
             <span>メモ</span>
@@ -170,7 +171,7 @@ export function StudentPage({ studentId, onClose }: { studentId: string; onClose
                 <div className="muted small">残り{c.remaining}分{c.used > 0 ? `（${c.used}分使用済み）` : ''}</div>
               </div>
               <button
-                className="btn small primary"
+                className="btn small"
                 onClick={() =>
                   openLessonEditor({
                     studentId: s.id,
@@ -294,35 +295,40 @@ function RuleForm({
 function PackRow({ pack }: { pack: KoushuPack }) {
   const { data, update, today, openLessonEditor } = useApp();
   const st = koushuStats(data, pack, today);
+  // 削除は左スワイプで出す（目立つ削除ボタンは置かない）
   return (
-    <div className="pack">
-      <div className="pack-title">
-        {SEASON_ICON[pack.season]} {pack.year} {SEASON_LABEL[pack.season]}　{pack.count}コマ
+    <SwipeRow
+      className="pack"
+      outerClassName="pack-card"
+      actionLabel="削除"
+      onAction={() => {
+        const n = data.lessons.filter((l) => l.koushuId === pack.id).length;
+        if (n > 0) {
+          alert(`この講習のコマが${n}件あります。先にコマを削除してください。`);
+          return true;
+        }
+        if (confirm('この講習を削除しますか？')) update((d) => ({ ...d, koushu: d.koushu.filter((k) => k.id !== pack.id) }));
+        return true;
+      }}
+    >
+      <div className="grow">
+        <div className="pack-title">
+          {SEASON_ICON[pack.season]} {pack.year} {SEASON_LABEL[pack.season]}　{pack.count}コマ
+        </div>
+        <div className="pack-stats">
+          <span>実施 {st.done}</span>
+          <span>予定 {st.planned}</span>
+          {st.pending > 0 && <span>振替未定 {st.pending}</span>}
+          <span className={st.unscheduled > 0 ? 'strong' : ''}>まだ入れていない {st.unscheduled}</span>
+        </div>
+        {pack.memo && <div className="muted small">{pack.memo}</div>}
+        <div className="row-wrap end">
+          <button className="btn small" onClick={() => openLessonEditor({ studentId: pack.studentId, kind: 'koushu', koushuId: pack.id })}>
+            ＋コマを入れる
+          </button>
+        </div>
       </div>
-      <div className="pack-stats">
-        <span>実施 {st.done}</span>
-        <span>予定 {st.planned}</span>
-        {st.pending > 0 && <span>振替未定 {st.pending}</span>}
-        <span className={st.unscheduled > 0 ? 'strong' : ''}>未定 {st.unscheduled}</span>
-      </div>
-      {pack.memo && <div className="muted small">{pack.memo}</div>}
-      <div className="row-wrap end">
-        <button
-          className="btn small danger"
-          onClick={() => {
-            const n = data.lessons.filter((l) => l.koushuId === pack.id).length;
-            if (n > 0) return alert(`この講習のコマが${n}件あります。先にコマを削除してください。`);
-            if (confirm('この講習を削除しますか？')) update((d) => ({ ...d, koushu: d.koushu.filter((k) => k.id !== pack.id) }));
-          }}
-        >
-          削除
-        </button>
-        <div className="spacer" />
-        <button className="btn small primary" onClick={() => openLessonEditor({ studentId: pack.studentId, kind: 'koushu', koushuId: pack.id })}>
-          ＋コマを入れる
-        </button>
-      </div>
-    </div>
+    </SwipeRow>
   );
 }
 

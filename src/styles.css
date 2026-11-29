@@ -331,3 +331,10 @@ section h3 { font-size: 15px; margin: 0 0 6px; padding-bottom: 4px; border-botto
 /* 線を描くアニメーション。pathLength=1 にしてあるので、長い矢印でも途中で切れない */
 .transfer-arrow path.line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; animation: drawArrow 0.45s ease-out; }
 @keyframes drawArrow { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.absorb-done { margin: -4px 0 12px; padding: 8px 10px; border-radius: 8px; background: #f4f4f6; font-size: 14px; display: grid; gap: 6px; }
+.absorb-done .grow { flex: 1; }
+.add-student { display: flex; gap: 6px; align-items: center; padding: 0 0 10px; }
+.add-student input { flex: 1; min-width: 0; border: 1px solid #ccc; border-radius: 8px; padding: 8px 10px; }
+/* 講習は左スワイプで削除。カードの枠は外側に付けて、裏の削除ボタンが角からはみ出ないように */
+.swipe-row.pack-card { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+.swipe-row .pack { border: none; border-radius: 0; margin: 0; }

@@ -3,6 +3,7 @@ import type { TestEvent } from './types.ts';
 import { useApp, type TestEditorInit } from './context.ts';
 import { newId } from './logic.ts';
 import { useSwipeDown } from './useSwipeDown.ts';
+import { StudentPicker } from './StudentPicker.tsx';
 
 export function TestEditor({ init, onClose }: { init: TestEditorInit; onClose: () => void }) {
   const { data, update, today } = useApp();
@@ -39,15 +40,15 @@ export function TestEditor({ init, onClose }: { init: TestEditorInit; onClose: (
           <button className="btn link strong" onClick={save}>保存</button>
         </div>
         <div className="modal-body" ref={swipe.scrollRef}>
-          <label className="field">
+          <div className="field">
             <span>生徒</span>
-            <select value={studentId} onChange={(e) => setStudentId(e.target.value)}>
-              <option value="">（生徒に関係ない予定）</option>
-              {data.students.filter((s) => !s.archived).map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
-          </label>
+            <StudentPicker
+              students={data.students.filter((s) => !s.archived || s.id === studentId)}
+              value={studentId}
+              onChange={setStudentId}
+              noneLabel="生徒に関係ない予定"
+            />
+          </div>
           <label className="field">
             <span>名前</span>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例: 期末テスト、進研模試" />

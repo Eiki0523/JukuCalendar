@@ -5,9 +5,9 @@ import { useApp, type LessonEditorInit } from './context.ts';
 import { addMinutes, duration, longDate, monthOf, shortDate } from './date.ts';
 import { autoNotes, creditsFor, deleteLesson, isTransfer, findConflicts, findTightNeighbors, newId, TIGHT_GAP_MIN, transferTargets } from './logic.ts';
 import { studentName } from './display.ts';
-import { NumField } from './NumField.tsx';
 import { DEFAULT_START, MinutesReel, TimeReel } from './TimeReel.tsx';
 import { useSwipeDown } from './useSwipeDown.ts';
+import { StudentPicker } from './StudentPicker.tsx';
 
 export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClose: () => void }) {
   const { data, update, today, openStudent, openLessonEditor, jumpToDate } = useApp();
@@ -48,6 +48,8 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
     (c) => c.lesson.id !== editing?.id && (c.remaining > 0 || uses.some((u) => u.fromLessonId === c.lesson.id)),
   );
   const usedTotal = uses.reduce((s, u) => s + u.minutes, 0);
+  // 振替のコマ（預かりでコマ全体をまかなう）か。違えば、預かりは「長くした分の吸収」
+  const transferLike = isTransferMode || (!!editing && isTransfer(editing));
   const extraMin = minutes - baseMin;
   const showAbsorb =
     !isTransferMode && !absent && extraMin > 0 && usedTotal < extraMin && usable.length > 0 && !absorbDismissed;
@@ -89,7 +91,20 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
       const tight = findTightNeighbors(data, cand).filter((l) => !leaving.has(l.id));
       if (tight.length && !confirm(`${who(tight)}との間が${TIGHT_GAP_MIN}分以下です。\nこのまま登録しますか？`)) return null;
     }
-    const transfer = usedTotal >= minutes && usedTotal > 0;
+    // 長さを戻したら、吸収していた分もいつもより長い分までに減らす
+    let finalUses = uses.filter((u) => u.minutes > 0);
+    if (!transferLike) {
+      let cap = Math.max(0, minutes - baseMin);
+      finalUses = finalUses
+        .map((u) => {
+          const m = Math.min(u.minutes, cap);
+          cap -= m;
+          return { ...u, minutes: m };
+        })
+        .filter((u) => u.minutes > 0);
+    }
+    const finalTotal = finalUses.reduce((s, u) => s + u.minutes, 0);
+    const transfer = finalTotal >= minutes && finalTotal > 0;
     // 通常授業は「何月分か」を記録（自動作成のコマは日付を動かしても元の月のまま）。振替は元の月で数える
     const quotaMonth = kind === 'regular' && !transfer ? (editing?.quotaMonth ?? monthOf(date)) : undefined;
     return {
@@ -103,7 +118,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
       ruleId: editing?.ruleId,
       quotaMonth,
       koushuId: kind === 'koushu' ? koushuId : undefined,
-      creditUses: uses.filter((u) => u.minutes > 0),
+      creditUses: finalUses,
       note: note.trim(),
       edited: editing ? true : undefined,
       history: editing?.history ?? (replaced ? [...(replaced.history ?? []), replaced.date] : undefined),
@@ -156,8 +171,8 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
       <div className="modal" ref={swipe.sheetRef} style={swipe.dragStyle} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <button className="btn link" onClick={onClose}>キャンセル</button>
-          <div className="modal-title">{editing ? '授業' : isTransferMode ? '振替先を入れる' : '授業を追加'}</div>
-          <button className="btn link strong" onClick={save}>保存</button>
+          <div className="modal-title">{absent ? '振替未定' : editing ? '授業' : isTransferMode ? '振替先を入れる' : '授業を追加'}</div>
+          {absent ? <div style={{ width: 60 }} /> : <button className="btn link strong" onClick={save}>保存</button>}
         </div>
         <div className="modal-body" ref={swipe.scrollRef}>
           {live && (
@@ -197,13 +212,13 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
                   </button>
                 )}
                 {targets.map((t) => (
-                  <button key={t.id} className="btn small primary" onClick={() => jumpToDate(t.date)}>
+                  <button key={t.id} className="btn small" onClick={() => jumpToDate(t.date)}>
                     振替先 {shortDate(t.date)} へ
                   </button>
                 ))}
                 {absent && ownCredit && ownCredit.remaining > 0 && (
                   <button
-                    className="btn small primary"
+                    className="btn small"
                     onClick={() =>
                       openLessonEditor({
                         studentId: live.studentId,
@@ -217,7 +232,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
                   </button>
                 )}
                 {absent && targets.length === 0 && (
-                  <button className="btn small" onClick={() => setStatus('scheduled')}>お休みを取り消す</button>
+                  <button className="btn small" onClick={() => setStatus('scheduled')}>振替未定を取り消す</button>
                 )}
                 {sources.map((src) => (
                   <button key={src.id} className="btn small" onClick={() => jumpToDate(src.date)}>
@@ -237,10 +252,13 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
                 return src ? `${longDate(src.date)} ${src.start}（${u.minutes}分）` : '';
               })}
               <br />
-              保存すると振替元は薄く表示され、タップすると振替先まで矢印が出ます。
+              保存すると振替元は薄く表示され、その日の詳細でタップすると振替先まで矢印が出ます。
             </div>
           )}
 
+          {/* 振替未定のコマは時間などを変えても意味がないので、上のボタンだけ */}
+          {!absent && (
+          <>
           <div className="field">
             <span>生徒</span>
             {students.length === 0 ? (
@@ -253,8 +271,8 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
             )}
           </div>
 
-          {/* 振替は元のコマの種類のまま（通常の振替は通常、講習の振替は講習）なので選ばせない */}
-          {!isTransferMode && (
+          {/* 種類は新しく入れるときだけ選ぶ。振替は元のコマの種類のまま、もうある授業は変えない（月の回数の数え方がずれるので） */}
+          {!isTransferMode && !editing && (
           <div className="field">
             <span>種類</span>
             <div className="seg">
@@ -267,7 +285,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
             </div>
           </div>
           )}
-          {kind === 'koushu' && !isTransferMode && (
+          {kind === 'koushu' && !isTransferMode && !editing && (
             <label className="field">
               <span>講習</span>
               {packs.length === 0 ? (
@@ -335,32 +353,18 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
             </div>
           )}
 
-          {usable.length > 0 && !absent && (
-            <div className="field">
-              <span>預かりコマ</span>
-              <div className="credit-list">
-                {usable.map((c) => {
-                  const u = uses.find((x) => x.fromLessonId === c.lesson.id);
-                  return (
-                    <div key={c.lesson.id} className="credit-row">
-                      <div>
-                        {shortDate(c.lesson.date)} {c.lesson.start}（{c.total}分・残り{c.remaining}分）
-                      </div>
-                      <div className="row-wrap">
-                        <NumField value={u?.minutes ?? 0} min={0} max={c.remaining} step={5} fallback={0} onChange={(n) => setUse(c.lesson.id, n)} />
-                        <span className="muted">分使う</span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              {usedTotal > 0 && (
-                <div className="hint">
-                  {usedTotal >= minutes
-                    ? '🔁 振替のコマとして表示されます'
-                    : `備考に「〇/〇振替分から${usedTotal}分吸収」と自動で表示されます`}
-                </div>
-              )}
+          {/* 長くした分を預かりから取ったときの表示（✕で取り消し）。振替のコマ自体は対象外 */}
+          {!transferLike && uses.length > 0 && (
+            <div className="absorb-done">
+              {uses.map((u) => {
+                const c = credits.find((x) => x.lesson.id === u.fromLessonId);
+                return (
+                  <div key={u.fromLessonId} className="row-wrap nowrap">
+                    <span className="grow">{c ? shortDate(c.lesson.date) : '?'}の預かりから{u.minutes}分</span>
+                    <button className="btn small" onClick={() => setUse(u.fromLessonId, 0)}>✕</button>
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -368,6 +372,8 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
             <span>メモ</span>
             <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="例: 10/28 用事" />
           </label>
+          </>
+          )}
 
           {editing && (
             <button
@@ -387,39 +393,6 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
           )}
         </div>
       </div>
-    </div>
-  );
-}
-
-/** 生徒を選ぶ。タップすると一覧が開き、選ぶと閉じる */
-function StudentPicker({ students, value, onChange }: { students: Student[]; value: string; onChange: (id: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const cur = students.find((s) => s.id === value);
-  return (
-    <div className="student-picker">
-      <button className="picker-btn" onClick={() => setOpen(!open)}>
-        <span className="dot" style={{ background: cur?.color ?? '#ccc' }} />
-        <span className="grow" style={{ color: cur?.color, fontWeight: 700 }}>{cur?.name ?? '選んでください'}</span>
-        <span className="muted">{open ? '▲' : '▼'}</span>
-      </button>
-      {open && (
-        <div className="picker-list no-swipe">
-          {students.map((s) => (
-            <button
-              key={s.id}
-              className={`picker-item ${s.id === value ? 'on' : ''}`}
-              onClick={() => {
-                onChange(s.id);
-                setOpen(false);
-              }}
-            >
-              <span className="dot" style={{ background: s.color }} />
-              <span className="grow" style={{ color: s.color }}>{s.online ? '💻' : ''}{s.name}</span>
-              {s.id === value && <span>✓</span>}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
