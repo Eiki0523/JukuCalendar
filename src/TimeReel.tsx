@@ -10,12 +10,20 @@ const MINUTES = [0, 15, 30, 45];
 /** 開始時刻のリール（左=時・1時間おき、右=分・15分おき）。長押しで好きな数字を打てる */
 export function TimeReel({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [h, m] = value.split(':').map(Number);
-  const set = (hh: number, mm: number) => onChange(`${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`);
+  // 両方のリールがほぼ同時に止まっても、片方の変更を消さないよう最新の値を覚えておく
+  const latest = useRef(value);
+  latest.current = value;
+  const set = (part: 0 | 1, n: number) => {
+    const hm = latest.current.split(':').map(Number);
+    hm[part] = n;
+    latest.current = hm.map((x) => String(x).padStart(2, '0')).join(':');
+    onChange(latest.current);
+  };
   return (
     <div className="reel-pair">
-      <Wheel items={HOURS} value={h} max={23} onChange={(n) => set(n, m)} />
+      <Wheel items={HOURS} value={h} max={23} onChange={(n) => set(0, n)} />
       <span className="reel-colon">:</span>
-      <Wheel items={MINUTES} value={m} max={59} onChange={(n) => set(h, n)} />
+      <Wheel items={MINUTES} value={m} max={59} onChange={(n) => set(1, n)} />
     </div>
   );
 }
