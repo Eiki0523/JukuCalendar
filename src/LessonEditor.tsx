@@ -3,7 +3,7 @@ import type { CreditUse, Lesson, LessonKind, Student } from './types.ts';
 import { KIND_LABEL, SEASON_LABEL } from './types.ts';
 import { useApp, type LessonEditorInit } from './context.ts';
 import { addMinutes, duration, longDate, monthOf, shortDate } from './date.ts';
-import { autoNotes, creditsFor, deleteLesson, findConflicts, findTightNeighbors, newId, TIGHT_GAP_MIN, transferTargets } from './logic.ts';
+import { autoNotes, creditsFor, deleteLesson, isTransfer, findConflicts, findTightNeighbors, newId, TIGHT_GAP_MIN, transferTargets } from './logic.ts';
 import { studentName } from './display.ts';
 import { NumField } from './NumField.tsx';
 import { DEFAULT_START, MinutesReel, TimeReel } from './TimeReel.tsx';
@@ -40,8 +40,9 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
   const end = addMinutes(start, minutes);
   const packs = data.koushu.filter((k) => k.studentId === studentId);
   const credits = useMemo(
-    () => (studentId ? creditsFor(data, studentId, editing?.id) : []),
-    [data, studentId, editing?.id],
+    // 再振替のときは、消す振替コマが使っている分を「まだ使っていない」として数える
+    () => (studentId ? creditsFor(data, studentId, editing?.id ?? init.replacesLessonId) : []),
+    [data, studentId, editing?.id, init.replacesLessonId],
   );
   const usable = credits.filter(
     (c) => c.lesson.id !== editing?.id && (c.remaining > 0 || uses.some((u) => u.fromLessonId === c.lesson.id)),
@@ -64,6 +65,9 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
     setUses(min > 0 ? [...rest, { fromLessonId, minutes: min }] : rest);
   };
 
+  // 再振替で消す振替コマ（例: 元 → A → B のときの A）
+  const replaced = init.replacesLessonId ? data.lessons.find((l) => l.id === init.replacesLessonId) : undefined;
+
   /** 入力内容からコマを作る（保存前のチェック込み）。問題があれば null */
   const build = (): Lesson | null => {
     if (!studentId) return alert('生徒を選んでください'), null;
@@ -79,7 +83,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
       const cand = { id: editing?.id, date, start, end };
       const who = (ls: Lesson[]) => ls.map((c) => `${studentName(data, c.studentId)}（${c.start}〜${c.end}）`).join('、');
       // 振替元のコマは保存と同時に「お休み」になるので、重なり・空きのチェックから外す
-      const leaving = new Set(init.transferUses?.map((u) => u.fromLessonId) ?? []);
+      const leaving = new Set([...(init.transferUses?.map((u) => u.fromLessonId) ?? []), init.replacesLessonId ?? '']);
       const conflicts = findConflicts(data, cand).filter((l) => !leaving.has(l.id));
       if (conflicts.length && !confirm(`${who(conflicts)}と時間が被っています。\nこのまま登録しますか？`)) return null;
       const tight = findTightNeighbors(data, cand).filter((l) => !leaving.has(l.id));
@@ -102,6 +106,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
       creditUses: uses.filter((u) => u.minutes > 0),
       note: note.trim(),
       edited: editing ? true : undefined,
+      history: editing?.history ?? (replaced ? [...(replaced.history ?? []), replaced.date] : undefined),
     };
   };
 
@@ -111,10 +116,22 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
     const sourceIds = new Set(init.transferUses?.map((u) => u.fromLessonId) ?? []);
     update((d) => {
       const lessons = d.lessons
-        .filter((l) => l.id !== lesson.id)
+        .filter((l) => l.id !== lesson.id && l.id !== init.replacesLessonId)
         .map((l) => (sourceIds.has(l.id) && l.status !== 'absent' ? { ...l, status: 'absent' as const, edited: true } : l));
       return { ...d, lessons: [...lessons, lesson] };
     });
+    onClose();
+  };
+
+  /** 振替先は未定にする: 振替元を預かりコマ（お休み）にして閉じる。再振替なら動かしていた振替コマを消す */
+  const leaveUndecided = () => {
+    const sourceIds = new Set(init.transferUses?.map((u) => u.fromLessonId) ?? []);
+    update((d) => ({
+      ...d,
+      lessons: d.lessons
+        .filter((l) => l.id !== init.replacesLessonId)
+        .map((l) => (sourceIds.has(l.id) && l.status !== 'absent' ? { ...l, status: 'absent' as const, edited: true } : l)),
+    }));
     onClose();
   };
 
@@ -160,34 +177,24 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
               ))}
               <div className="row-wrap actions">
                 {!absent && (
-                  <>
-                    <button
-                      className="btn small primary"
-                      onClick={() =>
-                        openLessonEditor({
-                          studentId: live.studentId,
-                          date: live.date,
-                          start: live.start,
-                          kind: live.kind,
-                          koushuId: live.koushuId,
-                          transferUses: [{ fromLessonId: live.id, minutes: duration(live.start, live.end) }],
-                        })
-                      }
-                    >
-                      🔁 振替
-                    </button>
-                    <button
-                      className="btn small"
-                      onClick={() => {
-                        if (confirm(`${student?.name}の${shortDate(live.date)}を「振替未定」にして、預かりコマにしますか？`)) {
-                          setStatus('absent');
-                          onClose();
-                        }
-                      }}
-                    >
-                      振替未定
-                    </button>
-                  </>
+                  <button
+                    className="btn small"
+                    onClick={() =>
+                      openLessonEditor({
+                        studentId: live.studentId,
+                        date: live.date,
+                        start: live.start,
+                        kind: live.kind,
+                        koushuId: live.koushuId,
+                        // 振替のコマをさらに動かすときは、元のコマの預かりを使い、このコマは消す（カレンダーに残さない）
+                        ...(isTransfer(live)
+                          ? { transferUses: live.creditUses, replacesLessonId: live.id }
+                          : { transferUses: [{ fromLessonId: live.id, minutes: duration(live.start, live.end) }] }),
+                      })
+                    }
+                  >
+                    🔁 振替
+                  </button>
                 )}
                 {targets.map((t) => (
                   <button key={t.id} className="btn small primary" onClick={() => jumpToDate(t.date)}>
@@ -230,7 +237,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
                 return src ? `${longDate(src.date)} ${src.start}（${u.minutes}分）` : '';
               })}
               <br />
-              保存すると振替元は薄く表示され、タップで振替先に移動できます。
+              保存すると振替元は薄く表示され、タップすると振替先まで矢印が出ます。
             </div>
           )}
 
@@ -246,6 +253,8 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
             )}
           </div>
 
+          {/* 振替は元のコマの種類のまま（通常の振替は通常、講習の振替は講習）なので選ばせない */}
+          {!isTransferMode && (
           <div className="field">
             <span>種類</span>
             <div className="seg">
@@ -257,7 +266,8 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
               ))}
             </div>
           </div>
-          {kind === 'koushu' && (
+          )}
+          {kind === 'koushu' && !isTransferMode && (
             <label className="field">
               <span>講習</span>
               {packs.length === 0 ? (
@@ -277,7 +287,14 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
           {!editing && (
             <label className="field">
               <span>日付</span>
-              <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+              {isTransferMode ? (
+                <div className="row-wrap nowrap">
+                  <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+                  <button className="btn small" onClick={leaveUndecided}>未定</button>
+                </div>
+              ) : (
+                <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+              )}
             </label>
           )}
 

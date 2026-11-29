@@ -10,6 +10,8 @@ export interface LessonEditorInit {
   koushuId?: string;
   /** 振替: この預かりコマを使って新しいコマを入れる */
   transferUses?: CreditUse[];
+  /** 再振替: 振替のコマをさらに動かすとき、消す元の振替コマ */
+  replacesLessonId?: string;
 }
 
 export interface TestEditorInit {

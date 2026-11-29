@@ -106,7 +106,7 @@ function SheetLesson({ lesson: l, derived }: { lesson: Lesson; derived: Derived 
   const notes = autoNotes(data, l);
 
   return (
-    <div className={`sheet-row ${absent ? 'absent' : ''}`} style={{ background: isHi ? tint(color, 0.12) : undefined }}>
+    <div className={`sheet-row ${absent ? (targets.length ? 'absent' : 'pending') : ''}`} style={{ background: isHi ? tint(color, 0.12) : undefined }}>
       <div
         className="row-main"
         {...lp.handlers}
@@ -119,6 +119,7 @@ function SheetLesson({ lesson: l, derived }: { lesson: Lesson; derived: Derived 
         <span className="dot" style={{ background: color }} />
         <div className="body">
           <div className="name" style={{ color: conflict ? '#e0201b' : undefined, fontWeight: isHi ? 700 : undefined }}>
+            {absent && targets.length === 0 && '❗'}
             {lessonMarks(l, derived)}
             {s?.name ?? '?'}
             <span className="dur">{duration(l.start, l.end)}分</span>

@@ -4,7 +4,7 @@ import type { Lesson } from './types.ts';
 import { useApp } from './context.ts';
 import { addDays, addMonths, daysInMonth, fromKey, monthOf, weekStart } from './date.ts';
 import { holidayName, lessonMarks, tint, type Derived } from './display.ts';
-import { layoutWeekBands, transferTargets, type BandItem } from './logic.ts';
+import { layoutWeekBands, type BandItem } from './logic.ts';
 import { useLongPress } from './useLongPress.ts';
 
 export const ROW_H = 104;
@@ -60,6 +60,47 @@ export const Calendar = forwardRef<CalendarHandle, Props>(function Calendar(
     for (const arr of m.values()) arr.sort((a, b) => a.start.localeCompare(b.start));
     return m;
   }, [derived.lessons]);
+
+  // 振替元（お休み）→ 振替先の最初のコマ
+  const targetOf = useMemo(() => {
+    const m = new Map<string, Lesson>();
+    const sorted = [...derived.lessons].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    for (const l of sorted) for (const u of l.creditUses) if (!m.has(u.fromLessonId)) m.set(u.fromLessonId, l);
+    return m;
+  }, [derived.lessons]);
+
+  // 振替元をタップしたときに出す、振替先までの山なりの矢印
+  const [arrow, setArrow] = useState<{ d: string; head: string; color: string } | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const showArrow = (from: HTMLElement, to: Lesson, color: string) => {
+    const el = scroller.current;
+    const toEl = body.current?.querySelector<HTMLElement>(`[data-lid="${to.id}"]`);
+    if (!el || !body.current || !toEl) return jumpToDate(to.date);
+    const b = body.current.getBoundingClientRect();
+    const r1 = from.getBoundingClientRect();
+    const r2 = toEl.getBoundingClientRect();
+    const x1 = r1.left - b.left + Math.min(r1.width / 2, 24);
+    const y1 = r1.top - b.top + 2;
+    const x2 = r2.left - b.left + Math.min(r2.width / 2, 24);
+    const y2 = r2.top - b.top + 2;
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const h = Math.max(30, Math.min(140, 24 + dist * 0.3));
+    const cx = (x1 + x2) / 2;
+    const cy = Math.min(y1, y2) - h;
+    // 矢じり（終点での向き = 制御点 → 終点）
+    const ang = Math.atan2(y2 - cy, x2 - cx);
+    const a1 = ang + Math.PI - 0.45;
+    const a2 = ang + Math.PI + 0.45;
+    const head = `M ${x2 + 9 * Math.cos(a1)} ${y2 + 9 * Math.sin(a1)} L ${x2} ${y2} L ${x2 + 9 * Math.cos(a2)} ${y2 + 9 * Math.sin(a2)}`;
+    setArrow({ d: `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`, head, color });
+    // 両方が見えるようにスクロール（入りきらないときは振替先へ）
+    const top = Math.min(y1, y2) - h / 2 - 24;
+    const bottom = Math.max(y1, y2) + 24;
+    const viewH = el.clientHeight - bottomSpace;
+    if (top < el.scrollTop || bottom > el.scrollTop + viewH) {
+      el.scrollTo({ top: bottom - top <= viewH ? Math.max(0, top) : Math.max(0, y2 - 80), behavior: 'smooth' });
+    }
+  };
 
   // 祝日とテスト等を帯にする
   const bands = useMemo(() => {
@@ -130,7 +171,7 @@ export const Calendar = forwardRef<CalendarHandle, Props>(function Calendar(
 
   return (
     <div className="cal-scroller" ref={scroller} onScroll={handleScroll}>
-      <div className="cal-body" style={{ height: weeks.length * ROW_H + bottomSpace }}>
+      <div className="cal-body" ref={body} style={{ height: weeks.length * ROW_H + bottomSpace }} onClickCapture={() => arrow && setArrow(null)}>
         {weeks.map((w, i) => {
           const { segments } = weekBands[i];
           // 日ごとに、その日にかかっている帯の段数だけ空ける（帯の無い日まで下げない）
@@ -159,10 +200,10 @@ export const Calendar = forwardRef<CalendarHandle, Props>(function Calendar(
                     highlightId={highlightId}
                     onSelect={onSelect}
                     onLongPressStudent={toggleHighlight}
-                    onJump={(l) => {
-                      const t = transferTargets(data, l.id)[0];
-                      if (t) jumpToDate(t.date);
-                      else onSelect(date);
+                    targetOf={targetOf}
+                    onShowArrow={(el, l) => {
+                      const t = targetOf.get(l.id);
+                      if (t) showArrow(el, t, derived.students.get(l.studentId)?.color ?? '#555');
                     }}
                   />
                 );
@@ -189,6 +230,12 @@ export const Calendar = forwardRef<CalendarHandle, Props>(function Calendar(
             </div>
           );
         })}
+        {arrow && (
+          <svg className="transfer-arrow" width="100%" height="100%">
+            <path className="line" d={arrow.d} stroke={arrow.color} />
+            <path d={arrow.head} stroke={arrow.color} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
         {monthMarks.map((m) => (
           <div className="month-mark" key={m.month} style={{ top: m.top }}>
             {Number(m.month.slice(5))}
@@ -209,10 +256,11 @@ interface CellProps {
   highlightId: string | null;
   onSelect: (date: string) => void;
   onLongPressStudent: (id: string) => void;
-  onJump: (l: Lesson) => void;
+  targetOf: Map<string, Lesson>;
+  onShowArrow: (el: HTMLElement, l: Lesson) => void;
 }
 
-function DayCell({ date, today, selected, bandSpace, lessons, derived, highlightId, onSelect, onLongPressStudent, onJump }: CellProps) {
+function DayCell({ date, today, selected, bandSpace, lessons, derived, highlightId, onSelect, onLongPressStudent, targetOf, onShowArrow }: CellProps) {
   const d = fromKey(date);
   const wd = d.getDay();
   const holiday = holidayName(date);
@@ -235,7 +283,8 @@ function DayCell({ date, today, selected, bandSpace, lessons, derived, highlight
           derived={derived}
           highlightId={highlightId}
           onLongPress={() => onLongPressStudent(l.studentId)}
-          onJump={() => onJump(l)}
+          hasTarget={targetOf.has(l.id)}
+          onShowArrow={(el) => onShowArrow(el, l)}
         />
       ))}
     </div>
@@ -247,18 +296,23 @@ function CellLesson({
   derived,
   highlightId,
   onLongPress,
-  onJump,
+  hasTarget,
+  onShowArrow,
 }: {
   lesson: Lesson;
   derived: Derived;
   highlightId: string | null;
   onLongPress: () => void;
-  onJump: () => void;
+  hasTarget: boolean;
+  onShowArrow: (el: HTMLElement) => void;
 }) {
   const s = derived.students.get(l.studentId);
   const color = s?.color ?? '#999';
   const conflict = derived.conflicts.has(l.id);
   const absent = l.status === 'absent';
+  // 振替先が決まったお休みは薄く・取り消し線。振替未定は ❗＋赤字（薄くしない）
+  const moved = absent && hasTarget;
+  const pending = absent && !hasTarget;
   const isHi = highlightId === l.studentId;
   const dim = highlightId !== null && !isHi;
   const lp = useLongPress(onLongPress);
@@ -266,24 +320,25 @@ function CellLesson({
   return (
     <div
       {...lp.handlers}
-      className={`cell-lesson ${absent ? 'absent' : ''} ${isHi ? 'hi' : ''}`}
+      data-lid={l.id}
+      className={`cell-lesson ${moved ? 'absent' : ''} ${isHi ? 'hi' : ''}`}
       style={{
-        color: conflict ? '#e0201b' : color,
+        color: conflict || pending ? '#e0201b' : color,
         background: isHi ? tint(color, 0.18) : undefined,
-        opacity: dim ? 0.28 : absent ? 0.38 : 1,
+        opacity: dim ? 0.28 : moved ? 0.38 : 1,
       }}
       onClick={(e) => {
         if (lp.consume()) {
           e.stopPropagation();
           return;
         }
-        if (absent) {
+        if (moved) {
           e.stopPropagation();
-          onJump();
+          onShowArrow(e.currentTarget);
         }
       }}
     >
-      <span className="marks">{lessonMarks(l, derived)}</span>
+      <span className="marks">{pending ? '❗' : ''}{lessonMarks(l, derived)}</span>
       {s?.name ?? '?'}
     </div>
   );

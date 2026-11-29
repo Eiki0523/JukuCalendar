@@ -197,3 +197,16 @@ test('月の途中で曜日を変えたら、5週目を使ってでもその月�
   const oct = d.lessons.filter((l) => l.quotaMonth === '2026-10').map((l) => l.date).sort();
   assert.deepEqual(oct, ['2026-10-05', '2026-10-12', '2026-10-19', '2026-10-29']);
 });
+
+test('再振替: 消したコマの日付は備考に「から変更」で残る', () => {
+  const data = emptyData();
+  data.students.push({ id: 's1', name: '生徒A', color: '#f00', online: false, lessonMinutes: 60, memo: '' });
+  const base = { studentId: 's1', status: 'scheduled' as const, note: '', start: '18:00', end: '19:00' };
+  data.lessons.push(
+    { ...base, id: 'o', kind: 'regular', date: '2026-12-07', quotaMonth: '2026-12', status: 'absent', creditUses: [] },
+    { ...base, id: 'b', kind: 'regular', date: '2026-12-11', creditUses: [{ fromLessonId: 'o', minutes: 60 }], history: ['2026-12-09'] },
+  );
+  assert.deepEqual(autoNotes(data, data.lessons[1]), ['12/7（12月1コマ目）分の振替（12/9から変更）']);
+  // 元のコマの預かりは B が使っているので残りなし
+  assert.equal(creditsFor(data, 's1')[0].remaining, 0);
+});

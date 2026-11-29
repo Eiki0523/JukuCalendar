@@ -198,8 +198,9 @@ export function autoNotes(data: AppData, l: Lesson): string[] {
     const r = regularLabel(data, src);
     return r ? `${shortDate(src.date)}（${r}）` : shortDate(src.date);
   };
+  const moved = l.history?.length ? `（${l.history.map(shortDate).join('→')}から変更）` : '';
   if (isTransfer(l)) {
-    return [`${l.creditUses.map((u) => srcLabel(u.fromLessonId)).join('・')}分の振替`];
+    return [`${l.creditUses.map((u) => srcLabel(u.fromLessonId)).join('・')}分の振替${moved}`];
   }
   const out: string[] = [];
   const own = regularLabel(data, l);

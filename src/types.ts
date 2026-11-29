@@ -49,6 +49,8 @@ export interface Lesson {
   kind: LessonKind;
   status: LessonStatus;
   ruleId?: string;
+  /** 再振替で消したコマの日付（古い順）。「12/9から変更」と備考に出す */
+  history?: string[];
   /** 月の規定回数に数える月（通常授業のみ） */
   quotaMonth?: string;
   koushuId?: string;
