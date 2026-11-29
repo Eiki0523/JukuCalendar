@@ -6,6 +6,7 @@ import { addMinutes, duration, longDate, monthOf, shortDate } from './date.ts';
 import { autoNotes, creditsFor, deleteLesson, findConflicts, newId, transferTargets } from './logic.ts';
 import { studentName } from './display.ts';
 import { NumField } from './NumField.tsx';
+import { DEFAULT_START, TimeReel } from './TimeReel.tsx';
 
 export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClose: () => void }) {
   const { data, update, today, openStudent, openLessonEditor, jumpToDate } = useApp();
@@ -20,7 +21,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
   const [kind, setKind] = useState<LessonKind>(editing?.kind ?? init.kind ?? 'regular');
   const [koushuId, setKoushuId] = useState(editing?.koushuId ?? init.koushuId ?? '');
   const [date, setDate] = useState(editing?.date ?? init.date ?? today);
-  const [start, setStart] = useState(editing?.start ?? init.start ?? data.settings.timePresets[0] ?? '17:00');
+  const [start, setStart] = useState(editing?.start ?? init.start ?? DEFAULT_START);
   const initialMin = editing
     ? duration(editing.start, editing.end)
     : isTransferMode
@@ -119,7 +120,6 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
       lessons: d.lessons.map((x) => (x.id === editing!.id ? { ...x, status, edited: true } : x)),
     }));
 
-  const presetMinutes = Array.from(new Set([baseMin, 60, 80, 90, 120])).sort((a, b) => a - b);
   const targets = live && absent ? transferTargets(data, live.id) : [];
   const ownCredit = live && absent ? creditsFor(data, live.studentId).find((c) => c.lesson.id === live.id) : undefined;
   const sources = (live?.creditUses ?? [])
@@ -264,36 +264,29 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
             </label>
           )}
 
-          <label className="field">
-            <span>日付</span>
-            <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
-          </label>
-
-          <div className="field">
-            <span>開始</span>
-            <div className="row-wrap">
-              <input type="time" value={start} step={300} onChange={(e) => e.target.value && setStart(e.target.value)} />
-              {data.settings.timePresets.map((p) => (
-                <button key={p} className={`chip ${start === p ? 'on' : ''}`} onClick={() => setStart(p)}>{p}</button>
-              ))}
-            </div>
-          </div>
+          {/* 日付を変えたいときは「振替」を使う。日付を選ぶのは新しく入れるときだけ */}
+          {!editing && (
+            <label className="field">
+              <span>日付</span>
+              <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+            </label>
+          )}
 
           <div className="field">
             <span>時間</span>
-            <div className="row-wrap">
-              {presetMinutes.map((m) => (
-                <button key={m} className={`chip ${minutes === m ? 'on' : ''}`} onClick={() => setMinutes(m)}>{m}分</button>
-              ))}
-              <span className="muted">終了</span>
-              <input
-                type="time"
-                value={end}
-                step={300}
-                onChange={(e) => e.target.value && setMinutes(duration(start, e.target.value))}
-              />
+            <div className="time-line">
+              <TimeReel value={start} onChange={setStart} />
+              <span className="tilde">〜</span>
+              <span className="end-time">{end}</span>
+              <div className="dur-field">
+                <NumField value={minutes} min={5} max={600} step={5} onChange={setMinutes} />
+                <span className="muted">分</span>
+              </div>
             </div>
-            {student && <div className="hint">{student.name}の1コマは{baseMin}分</div>}
+            <div className="hint">
+              長押しで好きな数字を入力できます
+              {student && `／${student.name}の1コマは${baseMin}分`}
+            </div>
           </div>
 
           {showAbsorb && (

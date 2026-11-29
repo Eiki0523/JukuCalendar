@@ -270,7 +270,6 @@ export function PendingTab() {
 export function SettingsTab({ onReplaceData }: { onReplaceData: (d: AppData) => void }) {
   const { data, update } = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [presetText, setPresetText] = useState(data.settings.timePresets.join(' '));
   const last = data.settings.lastExportAt ? new Date(data.settings.lastExportAt) : null;
   const snaps = listSnapshots();
 
@@ -338,27 +337,6 @@ export function SettingsTab({ onReplaceData }: { onReplaceData: (d: AppData) => 
         ))}
       </section>
 
-      <section>
-        <h3>よく使う開始時刻</h3>
-        <div className="row-wrap">
-          <input value={presetText} onChange={(e) => setPresetText(e.target.value)} placeholder="17:00 18:15 19:30" />
-          <button
-            className="btn small primary"
-            onClick={() => {
-              const list = presetText
-                .split(/[\s,、]+/)
-                .map((x) => x.trim())
-                .filter((x) => /^\d{1,2}:\d{2}$/.test(x))
-                .map((x) => x.padStart(5, '0'));
-              update((d) => ({ ...d, settings: { ...d.settings, timePresets: list } }));
-              setPresetText(list.join(' '));
-            }}
-          >
-            保存
-          </button>
-        </div>
-        <p className="muted small">スペース区切りで入力。授業を入れるときにワンタップで選べます。</p>
-      </section>
     </div>
   );
 }

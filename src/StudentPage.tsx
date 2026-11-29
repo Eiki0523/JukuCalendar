@@ -4,6 +4,7 @@ import { SEASON_ICON, SEASON_LABEL } from './types.ts';
 import { useApp } from './context.ts';
 import { ColorGrid } from './ColorGrid.tsx';
 import { NumField } from './NumField.tsx';
+import { DEFAULT_START, TimeReel } from './TimeReel.tsx';
 import { addMinutes, addMonths, monthOf, shortDate, WEEKDAY_JA } from './date.ts';
 import { applyRuleChange, creditsFor, koushuStats, monthStats, newId, removeRule } from './logic.ts';
 import { horizonMonth } from './store.ts';
@@ -129,7 +130,7 @@ export function StudentPage({ studentId, onClose }: { studentId: string; onClose
                 id: newId(),
                 studentId: s.id,
                 weekday: 1,
-                start: data.settings.timePresets[0] ?? '17:00',
+                start: DEFAULT_START,
                 minutes: s.lessonMinutes,
                 perMonth: 4,
                 fromDate: today,
@@ -257,7 +258,6 @@ function RuleForm({
   onCancel: () => void;
   onDelete: () => void;
 }) {
-  const { data } = useApp();
   const [r, setR] = useState(rule);
   const set = (p: Partial<WeeklyRule>) => setR({ ...r, ...p });
 
@@ -272,21 +272,18 @@ function RuleForm({
         </div>
       </div>
       <div className="field">
-        <span>開始</span>
-        <div className="row-wrap">
-          <input type="time" value={r.start} step={300} onChange={(e) => e.target.value && set({ start: e.target.value })} />
-          {data.settings.timePresets.map((p) => (
-            <button key={p} className={`chip ${r.start === p ? 'on' : ''}`} onClick={() => set({ start: p })}>{p}</button>
-          ))}
-        </div>
-      </div>
-      <label className="field">
         <span>時間</span>
-        <div className="row-wrap">
-          <NumField value={r.minutes} min={5} max={600} step={5} onChange={(n) => set({ minutes: n })} />
-          <span className="muted">分（{r.start}〜{addMinutes(r.start, r.minutes)}）</span>
+        <div className="time-line">
+          <TimeReel value={r.start} onChange={(v) => set({ start: v })} />
+          <span className="tilde">〜</span>
+          <span className="end-time">{addMinutes(r.start, r.minutes)}</span>
+          <div className="dur-field">
+            <NumField value={r.minutes} min={5} max={600} step={5} onChange={(n) => set({ minutes: n })} />
+            <span className="muted">分</span>
+          </div>
         </div>
-      </label>
+        <div className="hint">長押しで好きな数字を入力できます</div>
+      </div>
       <label className="field">
         <span>月の回数</span>
         <div className="row-wrap">

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import type { Lesson } from './types.ts';
 import { useApp } from './context.ts';
@@ -25,24 +25,65 @@ export function DaySheet({ date, derived, height, onClose, onChangeDate }: Props
   );
   const holiday = holidayName(date);
 
-  // 下スワイプで閉じる
+  // 下スワイプで閉じる。どこを触っても OK（一覧がスクロール途中なら、まず上までスクロールしてから）
   const [dragY, setDragY] = useState(0);
-  const drag = useRef<{ y: number; id: number } | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const el = sheetRef.current;
+    if (!el) return;
+    let lastY = 0;
+    let base: number | null = null; // 引っぱり始めた位置
+    let dy = 0;
+    const start = (e: TouchEvent) => {
+      lastY = e.touches[0].clientY;
+      base = null;
+      dy = 0;
+    };
+    const move = (e: TouchEvent) => {
+      const y = e.touches[0].clientY;
+      const list = listRef.current;
+      const inList = list?.contains(e.target as Node);
+      if (base === null && y > lastY && (!inList || list!.scrollTop <= 0)) base = lastY;
+      lastY = y;
+      if (base === null) return;
+      e.preventDefault(); // 一覧のスクロールやページのバウンドを止める
+      dy = Math.max(0, y - base);
+      setDragY(dy);
+    };
+    const end = () => {
+      if (base === null) return;
+      base = null;
+      if (dy > 70) closeRef.current();
+      dy = 0;
+      setDragY(0);
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    return () => {
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+    };
+  }, []);
+
+  // パソコンのマウスは、上のつまみ部分をドラッグ
+  const drag = useRef<number | null>(null);
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
-    drag.current = { y: e.clientY, id: e.pointerId };
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      /* 取れなくても動く */
-    }
+    if (e.pointerType !== 'mouse' || (e.target as HTMLElement).closest('button')) return;
+    drag.current = e.clientY;
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return;
-    setDragY(Math.max(0, e.clientY - drag.current.y));
+    if (drag.current !== null) setDragY(Math.max(0, e.clientY - drag.current));
   };
   const onUp = () => {
-    if (!drag.current) return;
+    if (drag.current === null) return;
     drag.current = null;
     if (dragY > 70) onClose();
     setDragY(0);
@@ -51,6 +92,7 @@ export function DaySheet({ date, derived, height, onClose, onChangeDate }: Props
   return (
     <div
       className="day-sheet"
+      ref={sheetRef}
       style={{ height, transform: dragY ? `translateY(${dragY}px)` : undefined, transition: dragY ? 'none' : undefined }}
     >
       <div className="sheet-grip" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
@@ -63,7 +105,7 @@ export function DaySheet({ date, derived, height, onClose, onChangeDate }: Props
           <button className="btn small primary" onClick={() => openLessonEditor({ date })}>＋授業</button>
         </div>
       </div>
-      <div className="sheet-list">
+      <div className="sheet-list" ref={listRef}>
         {tests.map((t) => {
           const s = t.studentId ? derived.students.get(t.studentId) : undefined;
           return (

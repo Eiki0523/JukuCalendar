@@ -132,7 +132,11 @@ export const Calendar = forwardRef<CalendarHandle, Props>(function Calendar(
     <div className="cal-scroller" ref={scroller} onScroll={handleScroll}>
       <div className="cal-body" style={{ height: weeks.length * ROW_H + bottomSpace }}>
         {weeks.map((w, i) => {
-          const { segments, lanes } = weekBands[i];
+          const { segments } = weekBands[i];
+          // 日ごとに、その日にかかっている帯の段数だけ空ける（帯の無い日まで下げない）
+          const dayLanes = Array<number>(7).fill(0);
+          for (const seg of segments)
+            for (let c = seg.col; c < seg.col + seg.span; c++) dayLanes[c] = Math.max(dayLanes[c], seg.lane + 1);
           // 帯をタップしたら、その位置の日付を選ぶ
           const pickDate = (e: MouseEvent<HTMLDivElement>) => {
             const rect = e.currentTarget.parentElement!.getBoundingClientRect();
@@ -149,7 +153,7 @@ export const Calendar = forwardRef<CalendarHandle, Props>(function Calendar(
                     date={date}
                     today={today}
                     selected={selected === date}
-                    bandSpace={lanes * LANE_H}
+                    bandSpace={dayLanes[d] * LANE_H}
                     lessons={lessonsByDate.get(date) ?? []}
                     derived={derived}
                     highlightId={highlightId}

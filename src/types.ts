@@ -77,7 +77,6 @@ export interface TestEvent {
 }
 
 export interface Settings {
-  timePresets: string[];
   lastExportAt?: string;
 }
 
@@ -117,6 +116,6 @@ export function emptyData(): AppData {
     lessons: [],
     koushu: [],
     tests: [],
-    settings: { timePresets: ['17:00', '18:15', '19:30'] },
+    settings: {},
   };
 }
