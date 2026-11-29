@@ -189,3 +189,11 @@ test('講習: 振替未定のコマを「まだ入れていない」に二重で
   assert.equal(st.pending, 1);
   assert.equal(st.unscheduled, 1);
 });
+
+test('月の途中で曜日を変えたら、5週目を使ってでもその月の回数をそろえる', () => {
+  // 2026年10月: 木曜は1,8,15,22,29。10/23 に月曜→木曜へ変更（月曜 5,12,19 は終わっている）
+  let d = ensureGenerated(withRule({ weekday: 1 }), '2026-10');
+  d = applyRuleChange(d, { ...d.rules[0], weekday: 4 }, '2026-10-23', '2026-10');
+  const oct = d.lessons.filter((l) => l.quotaMonth === '2026-10').map((l) => l.date).sort();
+  assert.deepEqual(oct, ['2026-10-05', '2026-10-12', '2026-10-19', '2026-10-29']);
+});
