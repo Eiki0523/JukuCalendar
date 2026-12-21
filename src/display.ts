@@ -1,7 +1,7 @@
 import holiday_jp from '@holiday-jp/holiday_jp';
 import type { AppData, KoushuPack, Lesson, Student } from './types.ts';
 import { SEASON_ICON } from './types.ts';
-import { isTransfer } from './logic.ts';
+import { isTransfer, type Credit } from './logic.ts';
 
 export function holidayName(date: string): string | undefined {
   const name = (holiday_jp.holidays as Record<string, { name: string }>)[date]?.name;
@@ -46,4 +46,12 @@ export function tint(hex: string, alpha: number): string {
   const g = parseInt(h.slice(2, 4), 16);
   const b = parseInt(h.slice(4, 6), 16);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/** 預かりコマの説明: 休んだ理由（そのコマの備考）。一部だけ使ったときは「（残り30分）」を足す */
+export function creditDetail(c: Credit): string {
+  const reason = c.lesson.note.trim();
+  const rest = c.used > 0 ? `（残り${c.remaining}分）` : '';
+  const koushu = c.lesson.kind === 'koushu' ? '・講習' : '';
+  return `${reason}${rest}${koushu}`;
 }

@@ -1,3 +1,4 @@
+import { creditDetail } from './display.ts';
 import { useRef, useState } from 'react';
 import { useApp } from './context.ts';
 import { addMinutes, monthOf, shortDate, WEEKDAY_JA } from './date.ts';
@@ -157,10 +158,7 @@ export function PendingTab() {
             <div className="list-row" key={c.lesson.id}>
               <div>
                 {shortDate(c.lesson.date)}（{WEEKDAY_JA[new Date(c.lesson.date + 'T00:00').getDay()]}） {c.lesson.start}の分
-                <div className="muted small">
-                  残り{c.remaining}分{c.used > 0 ? `（${c.used}分使用済み）` : ''}
-                  {c.lesson.kind === 'koushu' ? '・講習' : ''}
-                </div>
+                {creditDetail(c) && <div className="muted small">{creditDetail(c)}</div>}
               </div>
               <button
                 className="btn small"

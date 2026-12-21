@@ -1,3 +1,4 @@
+import { creditDetail } from './display.ts';
 import { useState } from 'react';
 import type { KoushuPack, Season, Student, WeeklyRule } from './types.ts';
 import { SEASON_ICON, SEASON_LABEL } from './types.ts';
@@ -168,7 +169,7 @@ export function StudentPage({ studentId, onClose }: { studentId: string; onClose
             <div className="list-row" key={c.lesson.id}>
               <div>
                 {shortDate(c.lesson.date)} {c.lesson.start}の分
-                <div className="muted small">残り{c.remaining}分{c.used > 0 ? `（${c.used}分使用済み）` : ''}</div>
+                {creditDetail(c) && <div className="muted small">{creditDetail(c)}</div>}
               </div>
               <button
                 className="btn small"
