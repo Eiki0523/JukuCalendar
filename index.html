@@ -27,6 +27,8 @@
           box.textContent += '\n' + msg;
         }
         window.addEventListener('error', function (e) {
+          // ファイル名のない「Script error.」は、Safari の拡張機能などアプリの外のスクリプトから来たもので中身も分からない。出さない
+          if (e.message === 'Script error.' && !e.filename) return;
           show((e.message || 'error') + (e.filename ? '\n  ' + e.filename + ':' + e.lineno + ':' + e.colno : ''));
         }, true);
         window.addEventListener('unhandledrejection', function (e) {
