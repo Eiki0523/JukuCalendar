@@ -13,6 +13,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
   const { data, update, today, openStudent, openLessonEditor, jumpToDate } = useApp();
   const editing = init.lesson;
   const isTransferMode = !!init.transferUses?.length;
+  const isMove = !!init.move && !!editing;
   const students = data.students.filter((s) => !s.archived || s.id === editing?.studentId);
 
   const [studentId, setStudentId] = useState(editing?.studentId ?? init.studentId ?? students[0]?.id ?? '');
@@ -121,7 +122,11 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
       creditUses: finalUses,
       note: note.trim(),
       edited: editing ? true : undefined,
-      history: editing?.history ?? (replaced ? [...(replaced.history ?? []), replaced.date] : undefined),
+      // 移動したら元の日を残す（備考に「1/1から移動」）
+      history:
+        isMove && date !== editing.date
+          ? [...(editing.history ?? []), editing.date]
+          : (editing?.history ?? (replaced ? [...(replaced.history ?? []), replaced.date] : undefined)),
     };
   };
 
@@ -136,6 +141,8 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
       return { ...d, lessons: [...lessons, lesson] };
     });
     onClose();
+    // 移動したら、動かした先の日を開く
+    if (isMove && lesson.date !== editing.date) jumpToDate(lesson.date);
   };
 
   /** 振替先は未定にする: 振替元を預かりコマ（お休み）にして閉じる。再振替なら動かしていた振替コマを消す */
@@ -171,11 +178,21 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
       <div className="modal" ref={swipe.sheetRef} style={swipe.dragStyle} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <button className="btn link" onClick={onClose}>キャンセル</button>
-          <div className="modal-title">{absent ? '振替未定' : editing ? '授業' : isTransferMode ? '振替先を入れる' : '授業を追加'}</div>
+          <div className="modal-title">
+            {absent ? '振替未定' : isMove ? '別の日へ移動' : editing ? '授業' : isTransferMode ? '振替先を入れる' : '授業を追加'}
+          </div>
           {absent ? <div style={{ width: 60 }} /> : <button className="btn link strong" onClick={save}>保存</button>}
         </div>
         <div className="modal-body" ref={swipe.scrollRef}>
-          {live && (
+          {isMove && live && (
+            <div className="info">
+              {longDate(live.date)} {live.start}〜{live.end} のコマを動かします。
+              <br />
+              振替にはならず、元の月の回数のまま数えます。
+            </div>
+          )}
+
+          {live && !isMove && (
             <div className="lesson-summary" style={{ borderColor: student?.color }}>
               <div className="sum-title">
                 <span style={{ color: student?.color, fontWeight: 800 }}>{student?.name}</span>
@@ -209,6 +226,11 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
                     }
                   >
                     🔁 振替
+                  </button>
+                )}
+                {!absent && (
+                  <button className="btn small" onClick={() => openLessonEditor({ lesson: live, move: true })}>
+                    📅 移動
                   </button>
                 )}
                 {targets.map((t) => (
@@ -301,8 +323,8 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
             </label>
           )}
 
-          {/* 日付を変えたいときは「振替」を使う。日付を選ぶのは新しく入れるときだけ */}
-          {!editing && (
+          {/* 日付を選ぶのは、新しく入れるとき・振替先・移動のときだけ（ふつうの編集では日付を変えない） */}
+          {(!editing || isMove) && (
             <label className="field">
               <span>日付</span>
               {isTransferMode ? (
@@ -375,7 +397,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
           </>
           )}
 
-          {editing && (
+          {editing && !isMove && (
             <button
               className="btn block danger"
               onClick={() => {

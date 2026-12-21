@@ -12,6 +12,8 @@ export interface LessonEditorInit {
   transferUses?: CreditUse[];
   /** 再振替: 振替のコマをさらに動かすとき、消す元の振替コマ */
   replacesLessonId?: string;
+  /** 移動: lesson を振替にせず、そのまま別の日・時間へ動かす（回数は元の月のまま） */
+  move?: boolean;
 }
 
 export interface TestEditorInit {

@@ -205,6 +205,8 @@ export function autoNotes(data: AppData, l: Lesson): string[] {
   const out: string[] = [];
   const own = regularLabel(data, l);
   if (own) out.push(own);
+  // 「移動」ボタンで日を動かしたコマ
+  if (l.history?.length) out.push(`${l.history.map(shortDate).join('→')}から移動`);
   for (const u of l.creditUses) out.push(`${srcLabel(u.fromLessonId)}振替分から${u.minutes}分吸収`);
   return out;
 }

@@ -210,3 +210,15 @@ test('再振替: 消したコマの日付は備考に「から変更」で残る
   // 元のコマの預かりは B が使っているので残りなし
   assert.equal(creditsFor(data, 's1')[0].remaining, 0);
 });
+
+test('移動: 振替にならず元の月の何コマ目のまま、備考に「から移動」', () => {
+  // 2026年10月の木曜 1, 8, 15, 22 のうち、10/1 を 10/29 へ移動
+  const d = ensureGenerated(withRule({}), '2026-10');
+  const first = d.lessons.find((l) => l.date === '2026-10-01')!;
+  const moved: Lesson = { ...first, date: '2026-10-29', edited: true, history: ['2026-10-01'] };
+  d.lessons = d.lessons.map((l) => (l.id === first.id ? moved : l));
+  assert.equal(moved.status, 'scheduled');
+  assert.deepEqual(autoNotes(d, moved), ['10月4コマ目', '10/1から移動']);
+  // その月の回数は変わらない
+  assert.equal(monthStats(d, 's1', '2026-10').regular, 4);
+});
