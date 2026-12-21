@@ -270,7 +270,9 @@ function DayCell({ date, today, selected, bandSpace, lessons, derived, highlight
   const d = fromKey(date);
   const wd = d.getDay();
   const holiday = holidayName(date);
-  const monthIdx = d.getFullYear() * 12 + d.getMonth();
+  // 月ごとに 白 / 少し暗い の交互。今月はいつも白
+  const t = fromKey(today);
+  const monthIdx = d.getFullYear() * 12 + d.getMonth() - (t.getFullYear() * 12 + t.getMonth());
   const numClass = ['day-num', holiday || wd === 0 ? 'red' : wd === 6 ? 'blue' : '', date === today ? 'today' : '']
     .filter(Boolean)
     .join(' ');
