@@ -25,6 +25,8 @@ npm run build        # tsc -b && vite build
 - **GitHub Pages で公開中**：https://eiki0523.github.io/JukuCalendar/ （リポジトリ Eiki0523/JukuCalendar、公開。PC なしで iPhone の「ホーム画面に追加」から使う）。`vite.config.ts` は `base: './'`、
   `.github/workflows/pages.yml` で main に push するとテスト → ビルド → 公開（毎日四角1と同じ）。公開するのはコードだけで、生徒のデータは端末の中だけ。検索に出ないよう index.html に noindex。
   iPhone のホーム画面アプリは Safari とデータが別なので、復元はホーム画面から開いたアプリの中でやる。
+  ホーム画面アプリは閉じてもページを持ったままなので、`src/autoUpdate.ts` で開いたとき・戻ったときに index.html を取り直し、
+  スクリプト名が変わっていれば自動で読み込み直す（編集画面を開いている途中は次の機会に回す。公開版だけで動く）。
 - **実在の生徒の名前を git に入れない**（公開リポジトリになる）。LifeBear から移したデータ（2026-12-22、動画から作成）は
   リポジトリの外に置き、ユーザーが設定タブの「復元」で読み込む。
 - PC の LAN IP は 192.168.3.45（有線、Windows のネットワークは「パブリック」）。
@@ -123,6 +125,7 @@ npm run build        # tsc -b && vite build
 | `src/StudentPicker.tsx` / `src/SwipeRow.tsx` | 生徒をタップで一覧から選ぶ / 左スワイプでボタンが出る行 |
 | `src/TimeReel.tsx` | ループするリール（時刻・分数）。長押しで数字入力 |
 | `src/useSwipeDown.ts` | 下スワイプで閉じる（詳細・編集画面） |
+| `src/autoUpdate.ts` | 新しい版が公開されていたら自動で読み込み直す |
 | `tests/logic.test.ts` | ロジックのテスト |
 
 ## まだやっていないこと
