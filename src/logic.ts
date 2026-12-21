@@ -189,22 +189,17 @@ export function regularLabel(data: AppData, l: Lesson): string | undefined {
   return i && l.quotaMonth ? `${Number(l.quotaMonth.slice(5))}月${i}コマ目` : undefined;
 }
 
-/** ①〜⑳（21以上はふつうの数字） */
-export function circled(n: number): string {
-  return n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : String(n);
-}
-
-/** 名前の横に付ける「12月④/④」（その月の何コマ目か / その月のコマ数） */
-export function regularBadge(data: AppData, l: Lesson): string | undefined {
+/** その月の何コマ目か / その月のコマ数（名前の横の「12月 3/4」） */
+export function regularCount(data: AppData, l: Lesson): { month: number; index: number; total: number } | undefined {
   const i = regularIndex(data, l);
   if (!i || !l.quotaMonth) return undefined;
   const total = data.lessons.filter(
     (x) => x.studentId === l.studentId && x.kind === 'regular' && x.quotaMonth === l.quotaMonth,
   ).length;
-  return `${Number(l.quotaMonth.slice(5))}月${circled(i)}/${circled(total)}`;
+  return { month: Number(l.quotaMonth.slice(5)), index: i, total };
 }
 
-/** 自動で付く備考（例: 「12/16（12月3コマ目）分の振替」「10/28振替分から30分吸収」）。何コマ目かは regularBadge で名前の横に出す */
+/** 自動で付く備考（例: 「12/16（12月3コマ目）分の振替」「10/28振替分から30分吸収」）。何コマ目かは regularCount で名前の横に出す */
 export function autoNotes(data: AppData, l: Lesson): string[] {
   const byId = new Map(data.lessons.map((x) => [x.id, x]));
   const srcLabel = (id: string) => {

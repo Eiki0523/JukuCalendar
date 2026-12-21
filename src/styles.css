@@ -341,11 +341,15 @@ section h3 { font-size: calc(15px * var(--fs)); margin: 0 0 6px; padding-bottom:
 .swipe-row.pack-card { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
 .swipe-row .pack { border: none; border-radius: 0; margin: 0; }
 
-/* 名前の横の「12月④/④」 */
+/* 名前の横の「12月 3/4」。日付と見分けやすいよう、何コマ目だけ太く、月とコマ数は薄く */
 .count-badge {
-  display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: #f1f1f3; color: #555;
-  font-size: calc(12px * var(--fs)); line-height: 1.6; vertical-align: 2px; font-weight: 500; text-decoration: none;
+  display: inline-flex; align-items: baseline; margin-left: 8px; padding: 1px 7px; border-radius: 999px;
+  background: #eef2f7; color: #5b6b80; font-size: calc(12px * var(--fs)); line-height: 1.5; vertical-align: 2px;
+  font-weight: 500; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap;
 }
+.count-badge .cb-month { margin-right: 3px; }
+.count-badge .cb-index { font-weight: 800; color: #2b3a4f; font-size: calc(13px * var(--fs)); }
+.count-badge .cb-total { opacity: 0.8; }
 
 /* ---------- 授業の編集画面 ---------- */
 .lesson-card {

@@ -14,7 +14,7 @@ import {
   koushuStats,
   layoutWeekBands,
   monthStats,
-  regularBadge,
+  regularCount,
   regularLabel,
   transferTargets,
   visibleLessons,
@@ -220,7 +220,7 @@ test('移動: 振替にならず元の月の何コマ目のまま、備考に「
   d.lessons = d.lessons.map((l) => (l.id === first.id ? moved : l));
   assert.equal(moved.status, 'scheduled');
   assert.deepEqual(autoNotes(d, moved), ['10/1から移動']);
-  assert.equal(regularBadge(d, moved), '10月④/④');
+  assert.deepEqual(regularCount(d, moved), { month: 10, index: 4, total: 4 });
   // その月の回数は変わらない
   assert.equal(monthStats(d, 's1', '2026-10').regular, 4);
 });

@@ -4,7 +4,7 @@ import type { Lesson } from './types.ts';
 import { useApp } from './context.ts';
 import { addDays, duration, longDate, shortDate } from './date.ts';
 import { holidayName, lessonMarks, tint, type Derived } from './display.ts';
-import { autoNotes, regularBadge, transferTargets } from './logic.ts';
+import { autoNotes, regularCount, transferTargets } from './logic.ts';
 import { useLongPress } from './useLongPress.ts';
 import { useSwipeDown } from './useSwipeDown.ts';
 
@@ -105,7 +105,6 @@ function SheetLesson({ lesson: l, derived, onShowTransfer }: { lesson: Lesson; d
   const lp = useLongPress(() => setHighlightId(isHi ? null : l.studentId));
   const targets = absent ? transferTargets(data, l.id) : [];
   const notes = autoNotes(data, l);
-  const badge = regularBadge(data, l);
 
   return (
     <div className={`sheet-row ${absent ? (targets.length ? 'absent' : 'pending') : ''}`} style={{ background: isHi ? tint(color, 0.12) : undefined }}>
@@ -126,7 +125,7 @@ function SheetLesson({ lesson: l, derived, onShowTransfer }: { lesson: Lesson; d
             {absent && targets.length === 0 && '❗'}
             {lessonMarks(l, derived)}
             {s?.name ?? '?'}
-            {badge && <span className="count-badge">{badge}</span>}
+            <CountBadge lesson={l} />
             <span className="dur">{duration(l.start, l.end)}分</span>
           </div>
           {absent && (
@@ -142,5 +141,19 @@ function SheetLesson({ lesson: l, derived, onShowTransfer }: { lesson: Lesson; d
         </div>
       </div>
     </div>
+  );
+}
+
+/** 名前の横の「12月 3/4」（その月の何コマ目 / その月のコマ数）。通常授業だけ */
+export function CountBadge({ lesson }: { lesson: Lesson }) {
+  const { data } = useApp();
+  const c = regularCount(data, lesson);
+  if (!c) return null;
+  return (
+    <span className="count-badge">
+      <span className="cb-month">{c.month}月</span>
+      <span className="cb-index">{c.index}</span>
+      <span className="cb-total">/{c.total}</span>
+    </span>
   );
 }

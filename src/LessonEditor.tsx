@@ -3,11 +3,12 @@ import type { CreditUse, Lesson, LessonKind, Student } from './types.ts';
 import { KIND_LABEL, SEASON_LABEL } from './types.ts';
 import { useApp, type LessonEditorInit } from './context.ts';
 import { addMinutes, duration, longDate, monthOf, shortDate } from './date.ts';
-import { autoNotes, regularBadge, creditsFor, deleteLesson, isTransfer, findConflicts, findTightNeighbors, newId, TIGHT_GAP_MIN, transferTargets } from './logic.ts';
+import { autoNotes, creditsFor, deleteLesson, isTransfer, findConflicts, findTightNeighbors, newId, TIGHT_GAP_MIN, transferTargets } from './logic.ts';
 import { studentName } from './display.ts';
 import { DEFAULT_START, MinutesReel, TimeReel } from './TimeReel.tsx';
 import { useSwipeDown } from './useSwipeDown.ts';
 import { StudentPicker } from './StudentPicker.tsx';
+import { CountBadge } from './DaySheet.tsx';
 
 export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClose: () => void }) {
   const { data, update, today, openStudent, openLessonEditor, jumpToDate } = useApp();
@@ -169,7 +170,6 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
     .map((u) => data.lessons.find((x) => x.id === u.fromLessonId))
     .filter((x): x is Lesson => !!x);
   const notes = live ? autoNotes(data, live) : [];
-  const badge = live ? regularBadge(data, live) : undefined;
 
   // 下スワイプで閉じる（入力した内容は保存しない）
   const swipe = useSwipeDown(onClose, 90);
@@ -200,7 +200,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
                 <div className="lc-name">
                   <span className="dot" style={{ background: student?.color }} />
                   <span style={{ color: student?.color }}>{student?.name}</span>
-                  {badge && <span className="count-badge">{badge}</span>}
+                  <CountBadge lesson={live} />
                 </div>
                 <div className="lc-time">
                   {longDate(live.date)}　{live.start}〜{live.end}
