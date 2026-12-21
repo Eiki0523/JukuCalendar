@@ -22,6 +22,11 @@ npm run build        # tsc -b && vite build
   iPhone で再読み込みしたときに新しい版になる（サーバーの再起動は不要）。
 - 開いている画面（タブ・選んだ日・詳細・生徒ページ・編集画面）は sessionStorage に残していて、
   iPhone がページを捨てても同じ画面に戻る（入力途中の内容までは戻らない）。
+- **GitHub Pages で公開する予定**（PC なしで iPhone から使い、「ホーム画面に追加」して使う）。`vite.config.ts` は `base: './'`、
+  `.github/workflows/pages.yml` で main に push するとテスト → ビルド → 公開（毎日四角1と同じ）。公開するのはコードだけで、生徒のデータは端末の中だけ。
+  iPhone のホーム画面アプリは Safari とデータが別なので、復元はホーム画面から開いたアプリの中でやる。
+- **実在の生徒の名前を git に入れない**（公開リポジトリになる）。LifeBear から移したデータ（2026-12-22、動画から作成）は
+  リポジトリの外に置き、ユーザーが設定タブの「復元」で読み込む。
 - PC の LAN IP は 192.168.3.45（有線、Windows のネットワークは「パブリック」）。
 - Windows ファイアウォールで `C:\Program Files\nodejs\node.exe` の受信を「許可」に変更済み（ユーザーが手動で）。
   **ネットワークを「プライベート」に変えてはいけない**：このPCの多くのアプリ（MiniMax H3 Mobile、python、OBS など）の
@@ -122,7 +127,7 @@ npm run build        # tsc -b && vite build
 - 月謝の計算（追加コマの回数は記録済み）
 - 広告
 - iOS アプリ化（PokeKurabe の `capacitor.config.ts` / `codemagic.yaml` を参考に）
-- GitHub へのアップロード（git はローカルで管理中。iOS 化で Codemagic を使うときに必要）
+- GitHub へのアップロードと Pages の公開（設定は済み。リポジトリ作成・push はユーザーの確認待ち）
 
 ## 作業の進め方
 

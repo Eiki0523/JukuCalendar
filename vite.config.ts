@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 const port = process.env.PORT ? Number(process.env.PORT) : undefined;
 
 export default defineConfig({
+  base: './', // どのURLの下に置いても動くように（GitHub Pages は /リポジトリ名/ の下になる）
   plugins: [react()],
   server: port ? { port, strictPort: true } : {},
 });
