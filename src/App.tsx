@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppCtx, type Ctx, type LessonEditorInit, type TestEditorInit } from './context.ts';
 import { useAppData } from './store.ts';
+import { DEFAULT_FONT_SCALE } from './types.ts';
 import { todayKey, WEEKDAY_JA } from './date.ts';
 import { conflictIds, creditsFor, koushuIndexMap, visibleLessons } from './logic.ts';
 import type { Derived } from './display.ts';
@@ -45,6 +46,12 @@ export default function App() {
   const [studentPage, setStudentPage] = useState<string | null>(ui0.studentPage ?? null);
   const [lessonEditor, setLessonEditor] = useState<LessonEditorInit | null>(ui0.lessonEditor ?? null);
   const [testEditor, setTestEditor] = useState<TestEditorInit | null>(ui0.testEditor ?? null);
+
+  // 文字の大きさ（設定タブ）。styles.css の font-size はすべて --fs 倍
+  const fontScale = data.settings.fontScale ?? DEFAULT_FONT_SCALE;
+  useEffect(() => {
+    document.documentElement.style.setProperty('--fs', String(fontScale));
+  }, [fontScale]);
 
   useEffect(() => {
     const ui: UiState = { tab, selected, sheetOpen, studentPage, lessonEditor, testEditor };

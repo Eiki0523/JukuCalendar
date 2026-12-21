@@ -189,7 +189,22 @@ export function regularLabel(data: AppData, l: Lesson): string | undefined {
   return i && l.quotaMonth ? `${Number(l.quotaMonth.slice(5))}月${i}コマ目` : undefined;
 }
 
-/** 自動で付く備考（例: 「12月3コマ目」「12/16（12月3コマ目）分の振替」「10/28振替分から30分吸収」） */
+/** ①〜⑳（21以上はふつうの数字） */
+export function circled(n: number): string {
+  return n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : String(n);
+}
+
+/** 名前の横に付ける「12月④/④」（その月の何コマ目か / その月のコマ数） */
+export function regularBadge(data: AppData, l: Lesson): string | undefined {
+  const i = regularIndex(data, l);
+  if (!i || !l.quotaMonth) return undefined;
+  const total = data.lessons.filter(
+    (x) => x.studentId === l.studentId && x.kind === 'regular' && x.quotaMonth === l.quotaMonth,
+  ).length;
+  return `${Number(l.quotaMonth.slice(5))}月${circled(i)}/${circled(total)}`;
+}
+
+/** 自動で付く備考（例: 「12/16（12月3コマ目）分の振替」「10/28振替分から30分吸収」）。何コマ目かは regularBadge で名前の横に出す */
 export function autoNotes(data: AppData, l: Lesson): string[] {
   const byId = new Map(data.lessons.map((x) => [x.id, x]));
   const srcLabel = (id: string) => {
@@ -203,8 +218,6 @@ export function autoNotes(data: AppData, l: Lesson): string[] {
     return [`${l.creditUses.map((u) => srcLabel(u.fromLessonId)).join('・')}分の振替${moved}`];
   }
   const out: string[] = [];
-  const own = regularLabel(data, l);
-  if (own) out.push(own);
   // 「移動」ボタンで日を動かしたコマ
   if (l.history?.length) out.push(`${l.history.map(shortDate).join('→')}から移動`);
   for (const u of l.creditUses) out.push(`${srcLabel(u.fromLessonId)}振替分から${u.minutes}分吸収`);

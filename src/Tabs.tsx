@@ -7,7 +7,7 @@ import { exportBackup, listSnapshots, readBackupFile } from './store.ts';
 import { firstFreeColor } from './ColorGrid.tsx';
 import { SwipeRow } from './SwipeRow.tsx';
 import type { AppData } from './types.ts';
-import { SEASON_ICON, SEASON_LABEL } from './types.ts';
+import { DEFAULT_FONT_SCALE, FONT_SCALES, SEASON_ICON, SEASON_LABEL } from './types.ts';
 
 export function StudentsTab() {
   const { data, update, today, openStudent } = useApp();
@@ -217,6 +217,21 @@ export function SettingsTab({ onReplaceData }: { onReplaceData: (d: AppData) => 
   return (
     <div className="tab-page">
       <div className="tab-title">設定</div>
+
+      <section>
+        <h3>文字の大きさ</h3>
+        <div className="seg">
+          {FONT_SCALES.map((f) => (
+            <button
+              key={f.value}
+              className={(data.settings.fontScale ?? DEFAULT_FONT_SCALE) === f.value ? 'on' : ''}
+              onClick={() => update((d) => ({ ...d, settings: { ...d.settings, fontScale: f.value } }))}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </section>
 
       <section>
         <h3>バックアップ</h3>

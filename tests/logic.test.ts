@@ -14,6 +14,7 @@ import {
   koushuStats,
   layoutWeekBands,
   monthStats,
+  regularBadge,
   regularLabel,
   transferTargets,
   visibleLessons,
@@ -92,7 +93,7 @@ test('延長: 預かりコマから30分吸収', () => {
   const extended = { ...ext, end: '18:30', creditUses: [{ fromLessonId: src.id, minutes: 30 }] };
   d = { ...d, lessons: d.lessons.map((l) => (l.id === ext.id ? extended : l)) };
   assert.equal(isTransfer(extended), false);
-  assert.deepEqual(autoNotes(d, extended), ['10月3コマ目', '10/8（10月2コマ目）振替分から30分吸収']);
+  assert.deepEqual(autoNotes(d, extended), ['10/8（10月2コマ目）振替分から30分吸収']);
   assert.equal(creditsFor(d, 's1')[0].remaining, 30);
   // 編集中のコマ自身の使用分は除外できる
   assert.equal(creditsFor(d, 's1', ext.id)[0].remaining, 60);
@@ -218,7 +219,8 @@ test('移動: 振替にならず元の月の何コマ目のまま、備考に「
   const moved: Lesson = { ...first, date: '2026-10-29', edited: true, history: ['2026-10-01'] };
   d.lessons = d.lessons.map((l) => (l.id === first.id ? moved : l));
   assert.equal(moved.status, 'scheduled');
-  assert.deepEqual(autoNotes(d, moved), ['10月4コマ目', '10/1から移動']);
+  assert.deepEqual(autoNotes(d, moved), ['10/1から移動']);
+  assert.equal(regularBadge(d, moved), '10月④/④');
   // その月の回数は変わらない
   assert.equal(monthStats(d, 's1', '2026-10').regular, 4);
 });

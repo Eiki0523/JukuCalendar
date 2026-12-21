@@ -80,7 +80,18 @@ export interface TestEvent {
 
 export interface Settings {
   lastExportAt?: string;
+  /** 文字の大きさ（倍率）。無ければ FONT_SCALES の「ふつう」 */
+  fontScale?: number;
 }
+
+/** 文字の大きさの選択肢（ふつう = 以前の大きさより少し小さい） */
+export const FONT_SCALES: { label: string; value: number }[] = [
+  { label: '小さめ', value: 0.82 },
+  { label: 'ふつう', value: 0.9 },
+  { label: '大きめ', value: 1 },
+  { label: '特大', value: 1.12 },
+];
+export const DEFAULT_FONT_SCALE = 0.9;
 
 export interface AppData {
   version: 1;

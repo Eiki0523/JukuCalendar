@@ -3,7 +3,7 @@ import type { CreditUse, Lesson, LessonKind, Student } from './types.ts';
 import { KIND_LABEL, SEASON_LABEL } from './types.ts';
 import { useApp, type LessonEditorInit } from './context.ts';
 import { addMinutes, duration, longDate, monthOf, shortDate } from './date.ts';
-import { autoNotes, creditsFor, deleteLesson, isTransfer, findConflicts, findTightNeighbors, newId, TIGHT_GAP_MIN, transferTargets } from './logic.ts';
+import { autoNotes, regularBadge, creditsFor, deleteLesson, isTransfer, findConflicts, findTightNeighbors, newId, TIGHT_GAP_MIN, transferTargets } from './logic.ts';
 import { studentName } from './display.ts';
 import { DEFAULT_START, MinutesReel, TimeReel } from './TimeReel.tsx';
 import { useSwipeDown } from './useSwipeDown.ts';
@@ -169,6 +169,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
     .map((u) => data.lessons.find((x) => x.id === u.fromLessonId))
     .filter((x): x is Lesson => !!x);
   const notes = live ? autoNotes(data, live) : [];
+  const badge = live ? regularBadge(data, live) : undefined;
 
   // 下スワイプで閉じる（入力した内容は保存しない）
   const swipe = useSwipeDown(onClose, 90);
@@ -193,24 +194,34 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
           )}
 
           {live && !isMove && (
-            <div className="lesson-summary" style={{ borderColor: student?.color }}>
-              <div className="sum-title">
-                <span style={{ color: student?.color, fontWeight: 800 }}>{student?.name}</span>
-                <span className="muted">　{longDate(live.date)} {live.start}〜{live.end}</span>
-              </div>
-              {absent && (
-                <div className="note status">
-                  {targets.length ? `振替済み → ${targets.map((t) => shortDate(t.date)).join('・')}` : '振替未定（預かりコマ）'}
-                  {ownCredit && ownCredit.remaining > 0 && targets.length > 0 && `　残り${ownCredit.remaining}分預かり`}
+            <>
+              {/* どのコマか */}
+              <div className="lesson-card" style={{ borderColor: student?.color }}>
+                <div className="lc-name">
+                  <span className="dot" style={{ background: student?.color }} />
+                  <span style={{ color: student?.color }}>{student?.name}</span>
+                  {badge && <span className="count-badge">{badge}</span>}
                 </div>
-              )}
-              {notes.map((n) => (
-                <div className="note" key={n}>{n}</div>
-              ))}
-              <div className="row-wrap actions">
-                {!absent && (
+                <div className="lc-time">
+                  {longDate(live.date)}　{live.start}〜{live.end}
+                  <span className="muted">（{duration(live.start, live.end)}分）</span>
+                </div>
+                {absent && (
+                  <div className={`lc-status ${targets.length ? '' : 'pending'}`}>
+                    {targets.length ? `振替済み → ${targets.map((t) => shortDate(t.date)).join('・')}` : '❗ 振替未定（預かりコマ）'}
+                    {ownCredit && ownCredit.remaining > 0 && targets.length > 0 && `　残り${ownCredit.remaining}分預かり`}
+                  </div>
+                )}
+                {notes.map((n) => (
+                  <div className="lc-note" key={n}>{n}</div>
+                ))}
+              </div>
+
+              {/* よく使う操作は大きく */}
+              {!absent && (
+                <div className="action-grid">
                   <button
-                    className="btn small"
+                    className="action-tile"
                     onClick={() =>
                       openLessonEditor({
                         studentId: live.studentId,
@@ -225,45 +236,62 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
                       })
                     }
                   >
-                    🔁 振替
+                    <span className="at-icon">🔁</span>
+                    <span className="at-label">振替</span>
+                    <span className="at-sub">休み → 別の日に</span>
                   </button>
-                )}
-                {!absent && (
-                  <button className="btn small" onClick={() => openLessonEditor({ lesson: live, move: true })}>
-                    📅 移動
+                  <button className="action-tile" onClick={() => openLessonEditor({ lesson: live, move: true })}>
+                    <span className="at-icon">📅</span>
+                    <span className="at-label">移動</span>
+                    <span className="at-sub">日・時間を変える</span>
                   </button>
-                )}
+                </div>
+              )}
+              {absent && targets.length === 0 && (
+                <div className="action-grid">
+                  {ownCredit && ownCredit.remaining > 0 && (
+                    <button
+                      className="action-tile"
+                      onClick={() =>
+                        openLessonEditor({
+                          studentId: live.studentId,
+                          kind: live.kind,
+                          koushuId: live.koushuId,
+                          transferUses: [{ fromLessonId: live.id, minutes: ownCredit.remaining }],
+                        })
+                      }
+                    >
+                      <span className="at-icon">📆</span>
+                      <span className="at-label">振替先を入れる</span>
+                    </button>
+                  )}
+                  <button className="action-tile" onClick={() => setStatus('scheduled')}>
+                    <span className="at-icon">↩️</span>
+                    <span className="at-label">振替未定を取り消す</span>
+                  </button>
+                </div>
+              )}
+
+              {/* 移動先・生徒ページへのリンクは一覧の形 */}
+              <div className="link-list">
                 {targets.map((t) => (
-                  <button key={t.id} className="btn small" onClick={() => jumpToDate(t.date)}>
-                    振替先 {shortDate(t.date)} へ
+                  <button key={t.id} className="link-row" onClick={() => jumpToDate(t.date)}>
+                    <span>振替先 {shortDate(t.date)} を見る</span>
+                    <span className="chev">›</span>
                   </button>
                 ))}
-                {absent && ownCredit && ownCredit.remaining > 0 && (
-                  <button
-                    className="btn small"
-                    onClick={() =>
-                      openLessonEditor({
-                        studentId: live.studentId,
-                        kind: live.kind,
-                        koushuId: live.koushuId,
-                        transferUses: [{ fromLessonId: live.id, minutes: ownCredit.remaining }],
-                      })
-                    }
-                  >
-                    振替先を入れる
-                  </button>
-                )}
-                {absent && targets.length === 0 && (
-                  <button className="btn small" onClick={() => setStatus('scheduled')}>振替未定を取り消す</button>
-                )}
                 {sources.map((src) => (
-                  <button key={src.id} className="btn small" onClick={() => jumpToDate(src.date)}>
-                    振替元 {shortDate(src.date)} へ
+                  <button key={src.id} className="link-row" onClick={() => jumpToDate(src.date)}>
+                    <span>振替元 {shortDate(src.date)} を見る</span>
+                    <span className="chev">›</span>
                   </button>
                 ))}
-                <button className="btn small" onClick={() => openStudent(live.studentId)}>生徒ページへ</button>
+                <button className="link-row" onClick={() => openStudent(live.studentId)}>
+                  <span>{student?.name} の生徒ページ</span>
+                  <span className="chev">›</span>
+                </button>
               </div>
-            </div>
+            </>
           )}
 
           {isTransferMode && (
@@ -281,6 +309,8 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
           {/* 振替未定のコマは時間などを変えても意味がないので、上のボタンだけ */}
           {!absent && (
           <>
+          {/* もうある授業は上のカードに名前が出ているので、生徒の欄は出さない */}
+          {(!editing || isMove) && (
           <div className="field">
             <span>生徒</span>
             {students.length === 0 ? (
@@ -292,6 +322,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
               <StudentPicker students={students} value={studentId} onChange={changeStudent} />
             )}
           </div>
+          )}
 
           {/* 種類は新しく入れるときだけ選ぶ。振替は元のコマの種類のまま、もうある授業は変えない（月の回数の数え方がずれるので） */}
           {!isTransferMode && !editing && (
@@ -399,7 +430,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
 
           {editing && !isMove && (
             <button
-              className="btn block danger"
+              className="text-danger"
               onClick={() => {
                 const msg = targets.length
                   ? 'このコマは振替元です。削除すると振替先の「〇/〇分の振替」表示が消えます。削除しますか？'
