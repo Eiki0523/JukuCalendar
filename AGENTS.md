@@ -23,7 +23,7 @@ npm run build        # tsc -b && vite build
 - 開いている画面（タブ・選んだ日・詳細・生徒ページ・編集画面）は sessionStorage に残していて、
   iPhone がページを捨てても同じ画面に戻る（入力途中の内容までは戻らない）。
 - **GitHub Pages で公開する予定**（PC なしで iPhone から使い、「ホーム画面に追加」して使う）。`vite.config.ts` は `base: './'`、
-  `.github/workflows/pages.yml` で main に push するとテスト → ビルド → 公開（毎日四角1と同じ）。公開するのはコードだけで、生徒のデータは端末の中だけ。
+  `.github/workflows/pages.yml` で main に push するとテスト → ビルド → 公開（毎日四角1と同じ）。公開するのはコードだけで、生徒のデータは端末の中だけ。検索に出ないよう index.html に noindex。
   iPhone のホーム画面アプリは Safari とデータが別なので、復元はホーム画面から開いたアプリの中でやる。
 - **実在の生徒の名前を git に入れない**（公開リポジトリになる）。LifeBear から移したデータ（2026-12-22、動画から作成）は
   リポジトリの外に置き、ユーザーが設定タブの「復元」で読み込む。
