@@ -346,23 +346,6 @@ export function conflictIds(lessons: Lesson[]): Set<string> {
 
 // ---------------------------------------------------------------- 講習
 
-/** 講習コマの「何コマ目」（予定どおりのコマを日付順に数える） */
-export function koushuIndexMap(lessons: Lesson[]): Map<string, number> {
-  const out = new Map<string, number>();
-  const byPack = new Map<string, Lesson[]>();
-  for (const l of lessons) {
-    if (l.kind !== 'koushu' || !l.koushuId || l.status !== 'scheduled') continue;
-    const arr = byPack.get(l.koushuId) ?? [];
-    arr.push(l);
-    byPack.set(l.koushuId, arr);
-  }
-  for (const arr of byPack.values()) {
-    arr.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
-    arr.forEach((l, i) => out.set(l.id, i + 1));
-  }
-  return out;
-}
-
 export interface KoushuStats {
   pack: KoushuPack;
   done: number; // 実施済み

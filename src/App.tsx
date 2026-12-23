@@ -3,7 +3,7 @@ import { AppCtx, type Ctx, type LessonEditorInit, type TestEditorInit } from './
 import { useAppData } from './store.ts';
 import { DEFAULT_FONT_SCALE } from './types.ts';
 import { todayKey, WEEKDAY_JA } from './date.ts';
-import { conflictIds, creditsFor, koushuIndexMap, visibleLessons } from './logic.ts';
+import { conflictIds, creditsFor, visibleLessons } from './logic.ts';
 import type { Derived } from './display.ts';
 import { Calendar, type CalendarHandle } from './Calendar.tsx';
 import { DaySheet } from './DaySheet.tsx';
@@ -84,7 +84,6 @@ export default function App() {
       students: new Map(data.students.map((s) => [s.id, s])),
       packs: new Map(data.koushu.map((k) => [k.id, k])),
       conflicts: conflictIds(lessons),
-      koushuIndex: koushuIndexMap(data.lessons),
     };
   }, [data]);
 

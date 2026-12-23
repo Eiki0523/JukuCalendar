@@ -15,10 +15,9 @@ export interface Derived {
   students: Map<string, Student>;
   packs: Map<string, KoushuPack>;
   conflicts: Set<string>;
-  koushuIndex: Map<string, number>;
 }
 
-/** カレンダーに出す名前の前のマーク（❗ 🔁 ➕ ⛄3/10 💻） */
+/** カレンダーに出す名前の前のマーク（❗ 🔁 ➕ ⛄ 💻） */
 export function lessonMarks(l: Lesson, d: Derived): string {
   const s = d.students.get(l.studentId);
   let marks = '';
@@ -27,8 +26,7 @@ export function lessonMarks(l: Lesson, d: Derived): string {
   if (l.kind === 'extra') marks += '➕';
   if (l.kind === 'koushu') {
     const pack = l.koushuId ? d.packs.get(l.koushuId) : undefined;
-    const idx = d.koushuIndex.get(l.id);
-    if (pack) marks += `${SEASON_ICON[pack.season]}${idx ? `${idx}/${pack.count}` : ''}`;
+    if (pack) marks += SEASON_ICON[pack.season];
   }
   if (s?.online) marks += '💻';
   return marks;
