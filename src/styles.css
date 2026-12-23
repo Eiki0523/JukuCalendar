@@ -389,3 +389,6 @@ section h3 { font-size: calc(15px * var(--fs)); margin: 0 0 6px; padding-bottom:
   display: block; margin: 20px auto 4px; padding: 8px 16px; border: none; background: none;
   color: var(--red); font-size: calc(14px * var(--fs));
 }
+
+/* 変更履歴 */
+.history-row { padding: 10px 2px; border-bottom: 1px solid var(--line); font-size: calc(15px * var(--fs)); line-height: 1.6; }

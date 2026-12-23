@@ -1,7 +1,7 @@
 # JukuCalendar
 
 塾の生徒の授業予定を管理するカレンダー（市販アプリ LifeBear の代わり）。
-いまはブラウザ版（データは端末の localStorage のみ）。のちに PokeKurabe と同じく Capacitor で iOS アプリ化する予定。
+いまはブラウザ版（データは端末の localStorage。ログインすると Supabase にも同期し、変更履歴が残る）。のちに PokeKurabe と同じく Capacitor で iOS アプリ化する予定。
 
 細かい仕様・操作・引き継ぎは [AGENTS.md](AGENTS.md) を参照。
 

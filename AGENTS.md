@@ -1,7 +1,7 @@
 # JukuCalendar — 引き継ぎメモ（AIエージェント向け）
 
 塾講師のユーザーが、市販アプリ「LifeBear」の代わりに使う、生徒の授業予定カレンダー。
-いまはブラウザ版（データは端末の localStorage のみ）。将来は PokeKurabe（`../PokeKurabe`）と同じく
+いまはブラウザ版（データは端末の localStorage。ログインすると Supabase にも同期）。将来は PokeKurabe（`../PokeKurabe`）と同じく
 Capacitor で iOS アプリ化する予定（React + Vite + TS、Capacitor 8、iOS ビルドは Codemagic）。広告も将来入れる予定（最初はなし）。
 
 ユーザーとのやり取りは日本語（くだけた口調）。UI の文言も日本語。
@@ -23,7 +23,7 @@ npm run build        # tsc -b && vite build
 - 開いている画面（タブ・選んだ日・詳細・生徒ページ・編集画面）は sessionStorage に残していて、
   iPhone がページを捨てても同じ画面に戻る（入力途中の内容までは戻らない）。
 - **GitHub Pages で公開中**：https://eiki0523.github.io/JukuCalendar/ （リポジトリ Eiki0523/JukuCalendar、公開。PC なしで iPhone の「ホーム画面に追加」から使う）。`vite.config.ts` は `base: './'`、
-  `.github/workflows/pages.yml` で main に push するとテスト → ビルド → 公開（毎日四角1と同じ）。公開するのはコードだけで、生徒のデータは端末の中だけ。検索に出ないよう index.html に noindex。
+  `.github/workflows/pages.yml` で main に push するとテスト → ビルド → 公開（毎日四角1と同じ）。公開するのはコードだけで、生徒のデータは端末と、本人しか読めないクラウド（Supabase）の中だけ。検索に出ないよう index.html に noindex。
   iPhone のホーム画面アプリは Safari とデータが別なので、復元はホーム画面から開いたアプリの中でやる。
   ホーム画面アプリは閉じてもページを持ったままなので、`src/autoUpdate.ts` で開いたとき・戻ったときに index.html を取り直し、
   スクリプト名が変わっていれば自動で読み込み直す（編集画面を開いている途中は次の機会に回す。公開版だけで動く）。
@@ -79,6 +79,22 @@ npm run build        # tsc -b && vite build
   （「退塾ボタン」が目立つのは嫌がられた）
 - バックアップ必須：設定タブでファイルに書き出し・復元。1日1回の自動の控え（7日分。その日に最初に開いたときの状態で、あとから上書きしない）。7日以上書き出していないと設定タブに「!」。
 
+## クラウド同期（Supabase）
+
+- 目的：ユーザーが自分でも日程を変えられ、変更履歴が残り、Claude からも最新の予定が見えるようにする。
+- プロジェクト `jukucalendar`（ID `smscjzlkprqneqmakwgl`、東京、無料プラン）。アカウントは TeacherAI と同じ（GitHub の math24jin。組織名 TeacherAI）。**TeacherAI のプロジェクトは別物なので触らない**。
+- ログインはメール＋パスワード（無料プランではメールの文面を変えられず、数字コードのログインは使えない）。新規登録は停止してあり、ユーザーは管理画面で作った1人だけ。
+  パスワードや secret の鍵は、コード・git・会話に書かない。`src/cloudConfig.ts` の URL と publishable key は公開してよい値。
+- 表は `supabase/schema.sql`：`records`（1件1行の今の状態。消したものは deleted）と `history`（トリガーが自動で記録。アプリからは書き換え・削除できない）。
+  `actor` は app（本人）/ claude / import（最初の引っ越し。履歴に残さない）。RLS で本人の行だけ。
+- 端末では、今までどおり localStorage が先。前回そろえた内容の印（`jukucalendar:sync`）と比べて変えたものだけ送る。取り込み → 送信の順。
+  同じものを両方で変えたら、あとから同期した端末の方が残る。設定（文字の大きさなど）は端末ごとで、同期しない。
+- 最初のログイン：クラウドが空なら端末の予定を送る。クラウドに予定があれば、確認してから端末の予定をクラウドのものに置き換える。
+- 自動作成のコマの ID は「ルールID:日付」（どの端末で作っても二重にならない）。
+- **Claude が予定を見る・変えるとき**は `npm run cloud show 開始日 終了日` / `history` / `pull` → 編集 → `push`（使い方は `tools/cloud.ts` の先頭）。
+  変えるのは頼まれたときだけ。`push` で変更点を見せて、OK をもらってから `--yes`。ログインの情報と予定は `~/.jukucalendar`（リポジトリの外）。
+- 変更履歴の画面は 設定 → クラウド → 変更履歴。
+
 ## 操作（ユーザーの指定）
 
 - **文字の大きさ**は設定タブで 小さめ / ふつう / 大きめ / 特大（倍率 0.82 / 0.9 / 1 / 1.12、`settings.fontScale`）。
@@ -128,6 +144,9 @@ npm run build        # tsc -b && vite build
 | `src/types.ts` | データの形 |
 | `src/logic.ts` | 自動作成・振替/預かり・重なり・講習 n/N・回数・帯の段分け・退塾後の非表示（純粋関数、テストあり） |
 | `src/store.ts` | localStorage、自動の控え、バックアップ |
+| `src/cloudCore.ts` / `src/cloud.ts` / `src/cloudConfig.ts` | 同期の計算と履歴の文章（純粋関数、テストあり）/ 通信とログイン / 接続先 |
+| `src/CloudSection.tsx` | 設定タブのクラウド（ログイン・状態・変更履歴） |
+| `supabase/schema.sql` / `tools/cloud.ts` | データベースの設計 / PC（Claude）から予定を見る・変える道具 |
 | `src/Calendar.tsx` | 月カレンダー（帯つき） |
 | `src/DaySheet.tsx` | 下から出る詳細 |
 | `src/LessonEditor.tsx` | 授業の追加・編集・振替 |
@@ -138,10 +157,11 @@ npm run build        # tsc -b && vite build
 | `src/TimeReel.tsx` | ループするリール（時刻・分数）。長押しで数字入力 |
 | `src/useSwipeDown.ts` | 下スワイプで閉じる（詳細・編集画面） |
 | `src/autoUpdate.ts` | 新しい版が公開されていたら自動で読み込み直す |
-| `tests/logic.test.ts` | ロジックのテスト |
+| `tests/logic.test.ts` / `tests/cloudCore.test.ts` | ロジック / 同期のテスト |
 
 ## まだやっていないこと
 
+- 変更履歴から元に戻すボタン
 - 月謝の計算（追加コマの回数は記録済み）
 - 広告
 - iOS アプリ化（PokeKurabe の `capacitor.config.ts` / `codemagic.yaml` を参考に）

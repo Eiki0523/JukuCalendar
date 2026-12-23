@@ -5,6 +5,8 @@ import { addMinutes, monthOf, shortDate, WEEKDAY_JA } from './date.ts';
 import { creditsFor, koushuStats, monthStats, newId } from './logic.ts';
 import { exportBackup, listSnapshots, readBackupFile } from './store.ts';
 import { firstFreeColor } from './ColorGrid.tsx';
+import { CloudSection } from './CloudSection.tsx';
+import type { Cloud } from './cloud.ts';
 import { SwipeRow } from './SwipeRow.tsx';
 import type { AppData } from './types.ts';
 import { DEFAULT_FONT_SCALE, FONT_SCALES, SEASON_ICON, SEASON_LABEL } from './types.ts';
@@ -197,7 +199,7 @@ export function PendingTab() {
   );
 }
 
-export function SettingsTab({ onReplaceData }: { onReplaceData: (d: AppData) => void }) {
+export function SettingsTab({ onReplaceData, cloud }: { onReplaceData: (d: AppData) => void; cloud: Cloud }) {
   const { data, update } = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
   const last = data.settings.lastExportAt ? new Date(data.settings.lastExportAt) : null;
@@ -218,6 +220,8 @@ export function SettingsTab({ onReplaceData }: { onReplaceData: (d: AppData) => 
     <div className="tab-page">
       <div className="tab-title">設定</div>
 
+      <CloudSection cloud={cloud} />
+
       <section>
         <h3>文字の大きさ</h3>
         <div className="seg">
@@ -236,8 +240,9 @@ export function SettingsTab({ onReplaceData }: { onReplaceData: (d: AppData) => 
       <section>
         <h3>バックアップ</h3>
         <p className="muted small">
-          データはこの端末のブラウザの中だけに保存されています。ブラウザのデータを消したり端末を変えたりすると消えるので、
-          ときどきファイルに書き出して、iCloud Drive やパソコンに置いておいてください。
+          {cloud.email
+            ? '予定はクラウドにも保存されています。念のため、ときどきファイルにも書き出しておくと安心です。'
+            : 'データはこの端末のブラウザの中だけに保存されています。ブラウザのデータを消したり端末を変えたりすると消えるので、ときどきファイルに書き出して、iCloud Drive やパソコンに置いておいてください。'}
         </p>
         <div className="info">
           最後に書き出した日時: {last ? last.toLocaleString('ja-JP') : 'まだありません'}

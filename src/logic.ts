@@ -28,6 +28,9 @@ export function generateForRule(rule: WeeklyRule, lessons: Lesson[], throughMont
   generatedThrough: string;
 } {
   const created: Lesson[] = [];
+  // どの端末で作っても同じコマになるよう、ID はルールと日付から決める（クラウド同期で二重にならない）
+  const usedIds = new Set(lessons.map((l) => l.id));
+  const idFor = (date: string) => (usedIds.has(`${rule.id}:${date}`) ? newId() : `${rule.id}:${date}`);
   const startMonth = rule.generatedThrough
     ? addMonths(rule.generatedThrough, 1)
     : monthOf(rule.fromDate);
@@ -50,7 +53,7 @@ export function generateForRule(rule: WeeklyRule, lessons: Lesson[], throughMont
       if (rule.untilDate && date > rule.untilDate) continue;
       if (taken.has(date) || rule.skipDates.includes(date)) continue;
       created.push({
-        id: newId(),
+        id: idFor(date),
         studentId: rule.studentId,
         date,
         start: rule.start,

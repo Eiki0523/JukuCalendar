@@ -36,7 +36,7 @@ function loadUi(): Partial<UiState> {
 }
 
 export default function App() {
-  const { data, update, saveError } = useAppData();
+  const { data, update, saveError, cloud } = useAppData();
   const [today, setToday] = useState(todayKey());
   const [ui0] = useState(loadUi);
   const [tab, setTab] = useState<Tab>(ui0.tab ?? 'calendar');
@@ -232,7 +232,7 @@ export default function App() {
         )}
         {tab === 'settings' && (
           <main className="tab-main">
-            <SettingsTab onReplaceData={(d) => update(() => d)} />
+            <SettingsTab cloud={cloud} onReplaceData={(d) => update(() => d)} />
           </main>
         )}
 
@@ -263,7 +263,7 @@ export default function App() {
             <span className="ico">🔁{pendingCount > 0 && <span className="badge count">{pendingCount}</span>}</span>振替待ち
           </button>
           <button className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}>
-            <span className="ico">⚙️{needsBackup && <span className="badge">!</span>}</span>設定
+            <span className="ico">⚙️{(needsBackup || cloud.status === 'error') && <span className="badge">!</span>}</span>設定
           </button>
         </nav>
 
