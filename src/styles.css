@@ -395,3 +395,9 @@ section h3 { font-size: calc(15px * var(--fs)); margin: 0 0 6px; padding-bottom:
 
 .pack-dates { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .pack-dates .past { opacity: 0.5; }
+
+.btn.toggle.chosen { border-color: #1a6fd0; color: #1a6fd0; font-weight: 700; background: #eaf3fd; }
+.date-pick { position: relative; flex: 1; min-width: 0; text-align: left; }
+.field .row-wrap.nowrap .date-pick input[type='date'] { display: block; width: 100%; min-height: 44px; }
+.date-pick.no-date input { color: transparent; }
+.date-pick span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #888; pointer-events: none; }

@@ -23,7 +23,9 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
 
   const [kind, setKind] = useState<LessonKind>(editing?.kind ?? init.kind ?? 'regular');
   const [koushuId, setKoushuId] = useState(editing?.koushuId ?? init.koushuId ?? '');
-  const [date, setDate] = useState(editing?.date ?? init.date ?? today);
+  const [date, setDate] = useState(isTransferMode ? '' : (editing?.date ?? init.date ?? today));
+  // 振替は「未定」から始まる。日付を選んだら振替先になる
+  const undecided = isTransferMode && !date;
   const [start, setStart] = useState(editing?.start ?? init.start ?? DEFAULT_START);
   // 再振替で消す振替コマ（例: 元 → A → B のときの A）
   const replaced = init.replacesLessonId ? data.lessons.find((l) => l.id === init.replacesLessonId) : undefined;
@@ -80,6 +82,11 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
     if (!studentId) return alert('生徒を選んでください'), null;
     if (minutes <= 0) return alert('終了時刻が開始時刻より前になっています'), null;
     if (kind === 'koushu' && !koushuId) return alert('どの講習のコマか選んでください'), null;
+    // 元のコマと同じ日時に振り替えると、二重に入ってしまう
+    const from = [replaced, ...(init.transferUses ?? []).map((u) => data.lessons.find((l) => l.id === u.fromLessonId))];
+    if (from.some((l) => l && l.date === date && l.start === start)) {
+      return alert('元のコマと同じ日時です。\n振替先の日付か時間を変えてください。\nまだ決まっていなければ「未定」にしてください。'), null;
+    }
     for (const u of uses) {
       const c = credits.find((x) => x.lesson.id === u.fromLessonId);
       if (c && u.minutes > c.remaining) {
@@ -144,6 +151,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
   };
 
   const save = () => {
+    if (undecided) return leaveUndecided();
     const lesson = build();
     if (!lesson) return;
     update((d) => {
@@ -312,11 +320,12 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
                 return src ? `${longDate(src.date)} ${src.start}（${u.minutes}分）` : '';
               })}
               <br />
-              保存すると振替元は薄く表示され、その日の詳細でタップすると振替先まで矢印が出ます。
+              {undecided
+                ? '日付を選ばずに保存すると、振替未定（預かりコマ）になります。'
+                : '保存すると振替元は薄く表示され、その日の詳細でタップすると振替先まで矢印が出ます。'}
             </div>
           )}
 
-          {/* 「未定」を押すとすぐ保存されるので、日付より上に置く */}
           {isTransferMode && (
             <label className="field">
               <span>理由</span>
@@ -374,19 +383,26 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
 
           {/* 日付を選ぶのは、新しく入れるとき・振替先・移動のときだけ（ふつうの編集では日付を変えない） */}
           {(!editing || isMove) && (
-            <label className="field">
+            <div className="field">
               <span>日付</span>
               {isTransferMode ? (
                 <div className="row-wrap nowrap">
-                  <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
-                  <button className="btn small" onClick={leaveUndecided}>未定</button>
+                  <button type="button" className={`btn toggle ${undecided ? 'chosen' : ''}`} onClick={() => setDate('')}>未定</button>
+                  {/* iPhone は空の日付欄に何も出ないので、代わりの文字を重ねる */}
+                  <div className={`date-pick ${undecided ? 'no-date' : ''}`}>
+                    <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                    {undecided && <span>日付を選ぶ</span>}
+                  </div>
                 </div>
               ) : (
                 <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
               )}
-            </label>
+            </div>
           )}
 
+          {/* 振替未定なら、時間とメモ（振替先のコマのもの）は要らない */}
+          {!undecided && (
+          <>
           <div className="field">
             <span>時間</span>
             <div className="time-line">
@@ -443,6 +459,8 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
             <span>メモ</span>
             <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={isTransferMode ? '' : '例: 10/28 用事'} />
           </label>
+          </>
+          )}
           </>
           )}
 
