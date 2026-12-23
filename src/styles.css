@@ -392,3 +392,6 @@ section h3 { font-size: calc(15px * var(--fs)); margin: 0 0 6px; padding-bottom:
 
 /* 変更履歴 */
 .history-row { padding: 10px 2px; border-bottom: 1px solid var(--line); font-size: calc(15px * var(--fs)); line-height: 1.6; }
+
+.pack-dates { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.pack-dates .past { opacity: 0.5; }

@@ -7,7 +7,7 @@ import { ColorGrid } from './ColorGrid.tsx';
 import { NumField } from './NumField.tsx';
 import { DEFAULT_START, MinutesReel, TimeReel } from './TimeReel.tsx';
 import { SwipeRow } from './SwipeRow.tsx';
-import { addMinutes, addMonths, monthOf, shortDate, WEEKDAY_JA } from './date.ts';
+import { addMinutes, addMonths, monthOf, shortDate, weekday, WEEKDAY_JA } from './date.ts';
 import { applyRuleChange, creditsFor, koushuStats, monthStats, newId, removeRule } from './logic.ts';
 import { horizonMonth } from './store.ts';
 
@@ -294,8 +294,11 @@ function RuleForm({
 }
 
 function PackRow({ pack }: { pack: KoushuPack }) {
-  const { data, update, today, openLessonEditor } = useApp();
+  const { data, update, today, openLessonEditor, jumpToDate } = useApp();
   const st = koushuStats(data, pack, today);
+  const placed = data.lessons
+    .filter((l) => l.koushuId === pack.id && l.status === 'scheduled')
+    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   // 削除は左スワイプで出す（目立つ削除ボタンは置かない）
   return (
     <SwipeRow
@@ -322,6 +325,16 @@ function PackRow({ pack }: { pack: KoushuPack }) {
           {st.pending > 0 && <span>振替未定 {st.pending}</span>}
           <span className={st.unscheduled > 0 ? 'strong' : ''}>まだ入れていない {st.unscheduled}</span>
         </div>
+        {/* 入れた日。タップでカレンダーのその日を開く（済んだ日は薄く） */}
+        {placed.length > 0 && (
+          <div className="pack-dates">
+            {placed.map((l) => (
+              <button key={l.id} className={`btn small ${l.date < today ? 'past' : ''}`} onClick={() => jumpToDate(l.date)}>
+                {shortDate(l.date)}({WEEKDAY_JA[weekday(l.date)]}) {l.start}
+              </button>
+            ))}
+          </div>
+        )}
         {pack.memo && <div className="muted small">{pack.memo}</div>}
         <div className="row-wrap end">
           <button className="btn small" onClick={() => openLessonEditor({ studentId: pack.studentId, kind: 'koushu', koushuId: pack.id })}>
