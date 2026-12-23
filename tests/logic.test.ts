@@ -199,6 +199,29 @@ test('月の途中で曜日を変えたら、5週目を使ってでもその月�
   assert.deepEqual(oct, ['2026-10-05', '2026-10-12', '2026-10-19', '2026-10-29']);
 });
 
+test('移動したコマの元の日は、ルールを変えても・移動先で消しても復活しない', () => {
+  // 2027年1月の金曜: 1, 8, 15, 22, 29。元日を 1/29 へ移動
+  let d = ensureGenerated(withRule({ weekday: 5, fromDate: '2026-12-01' }), '2027-01');
+  d = {
+    ...d,
+    lessons: d.lessons.map((l) =>
+      l.date === '2027-01-01' ? { ...l, date: '2027-01-29', edited: true, history: ['2027-01-01'] } : l,
+    ),
+  };
+  const jan = (x: AppData) => x.lessons.filter((l) => l.quotaMonth === '2027-01').map((l) => `${l.date} ${l.start}`).sort();
+  const change = (x: AppData) => applyRuleChange(x, { ...x.rules[0], start: '18:00' }, '2026-12-23', '2027-01');
+  assert.deepEqual(jan(change(d)), ['2027-01-08 18:00', '2027-01-15 18:00', '2027-01-22 18:00', '2027-01-29 17:00']);
+  const deleted = deleteLesson(d, d.lessons.find((l) => l.date === '2027-01-29')!.id);
+  assert.deepEqual(jan(change(deleted)), ['2027-01-08 18:00', '2027-01-15 18:00', '2027-01-22 18:00']);
+});
+
+test('振替コマを預かりの分より長くしても、振替のまま', () => {
+  const base = { studentId: 's1', kind: 'regular' as const, status: 'scheduled' as const, note: '', date: '2026-12-11', start: '18:00', end: '19:30' };
+  const uses = [{ fromLessonId: 'o', minutes: 60 }];
+  assert.equal(isTransfer({ ...base, id: 'a', creditUses: uses, transfer: true }), true);
+  assert.equal(isTransfer({ ...base, id: 'b', creditUses: uses }), false); // 延長分の吸収
+});
+
 test('再振替: 消したコマの日付は備考に「から変更」で残る', () => {
   const data = emptyData();
   data.students.push({ id: 's1', name: '生徒A', color: '#f00', online: false, lessonMinutes: 60, memo: '' });

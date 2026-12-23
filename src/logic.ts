@@ -41,7 +41,8 @@ export function generateForRule(rule: WeeklyRule, lessons: Lesson[], throughMont
     const skipped = rule.skipDates.filter((d) => monthOf(d) === m && !existing.some((l) => l.date === d)).length;
     let need = rule.perMonth - existing.length - skipped;
     if (need <= 0) continue;
-    const taken = new Set(existing.map((l) => l.date));
+    // 移動したコマの元の日（history）にも作らない。作ると、ルールを変えたときに元の日へ復活してしまう
+    const taken = new Set(existing.flatMap((l) => [l.date, ...(l.history ?? [])]));
     for (const date of daysInMonth(m)) {
       if (need <= 0) break;
       if (weekday(date) !== rule.weekday) continue;
@@ -124,10 +125,12 @@ export function removeRule(data: AppData, ruleId: string, today: string): AppDat
 export function deleteLesson(data: AppData, lessonId: string): AppData {
   const target = data.lessons.find((l) => l.id === lessonId);
   if (!target) return data;
+  // 移動したコマは、もともと自動作成された日で覚える（元の日への復活や、別の月の回数が減るのを防ぐ）
+  const skipDate = target.history?.[0] ?? target.date;
   const rules = target.ruleId
     ? data.rules.map((r) =>
-        r.id === target.ruleId && !r.skipDates.includes(target.date)
-          ? { ...r, skipDates: [...r.skipDates, target.date] }
+        r.id === target.ruleId && !r.skipDates.includes(skipDate)
+          ? { ...r, skipDates: [...r.skipDates, skipDate] }
           : r,
       )
     : data.rules;
@@ -167,10 +170,10 @@ export function transferTargets(data: AppData, absentLessonId: string): Lesson[]
     .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
 }
 
-/** 預かりコマでコマ全体をまかなっている＝振替のコマ */
+/** 振替のコマか（振替として入れた、または預かりコマでコマ全体をまかなっている） */
 export function isTransfer(l: Lesson): boolean {
   const used = l.creditUses.reduce((s, u) => s + u.minutes, 0);
-  return used > 0 && used >= lessonDuration(l);
+  return used > 0 && (!!l.transfer || used >= lessonDuration(l));
 }
 
 /** 通常コマが「その月の何コマ目」か（振替・振替未定のコマも数える） */

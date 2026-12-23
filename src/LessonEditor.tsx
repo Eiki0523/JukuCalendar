@@ -25,8 +25,11 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
   const [koushuId, setKoushuId] = useState(editing?.koushuId ?? init.koushuId ?? '');
   const [date, setDate] = useState(editing?.date ?? init.date ?? today);
   const [start, setStart] = useState(editing?.start ?? init.start ?? DEFAULT_START);
-  const initialMin = editing
-    ? duration(editing.start, editing.end)
+  // 再振替で消す振替コマ（例: 元 → A → B のときの A）
+  const replaced = init.replacesLessonId ? data.lessons.find((l) => l.id === init.replacesLessonId) : undefined;
+  const sameLength = editing ?? replaced; // 再振替は、動かす前の長さのまま
+  const initialMin = sameLength
+    ? duration(sameLength.start, sameLength.end)
     : isTransferMode
       ? init.transferUses!.reduce((s, u) => s + u.minutes, 0)
       : baseMin;
@@ -69,9 +72,6 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
     setUses(min > 0 ? [...rest, { fromLessonId, minutes: min }] : rest);
   };
 
-  // 再振替で消す振替コマ（例: 元 → A → B のときの A）
-  const replaced = init.replacesLessonId ? data.lessons.find((l) => l.id === init.replacesLessonId) : undefined;
-
   /** 入力内容からコマを作る（保存前のチェック込み）。問題があれば null */
   const build = (): Lesson | null => {
     if (!studentId) return alert('生徒を選んでください'), null;
@@ -106,7 +106,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
         .filter((u) => u.minutes > 0);
     }
     const finalTotal = finalUses.reduce((s, u) => s + u.minutes, 0);
-    const transfer = finalTotal >= minutes && finalTotal > 0;
+    const transfer = finalTotal > 0 && (transferLike || finalTotal >= minutes);
     // 通常授業は「何月分か」を記録（自動作成のコマは日付を動かしても元の月のまま）。振替は元の月で数える
     const quotaMonth = kind === 'regular' && !transfer ? (editing?.quotaMonth ?? monthOf(date)) : undefined;
     return {
@@ -121,6 +121,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
       quotaMonth,
       koushuId: kind === 'koushu' ? koushuId : undefined,
       creditUses: finalUses,
+      transfer: transfer || undefined,
       note: note.trim(),
       edited: editing ? true : undefined,
       // 移動したら元の日を残す（備考に「1/1から移動」）

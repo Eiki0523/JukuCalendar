@@ -55,6 +55,8 @@ export interface Lesson {
   quotaMonth?: string;
   koushuId?: string;
   creditUses: CreditUse[];
+  /** 振替として入れたコマ（預かりの分数より長くしても振替のまま扱う） */
+  transfer?: boolean;
   note: string;
   /** 手で変更した（自動作成のやり直しで消さない） */
   edited?: boolean;
