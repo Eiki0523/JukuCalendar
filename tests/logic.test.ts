@@ -10,6 +10,7 @@ import {
   ensureGenerated,
   findTightNeighbors,
   isTransfer,
+  koushuCount,
   koushuStats,
   layoutWeekBands,
   monthStats,
@@ -148,6 +149,22 @@ test('通常コマの「何月何コマ目」と退塾後の非表示', () => {
   assert.equal(regularLabel(d, third), '10月3コマ目');
   d = { ...d, students: d.students.map((s) => ({ ...s, archived: true, archivedAt: '2026-10-10' })) };
   assert.deepEqual(visibleLessons(d).map((l) => l.date).sort(), ['2026-10-01', '2026-10-08']);
+});
+
+test('講習の何コマ目（お休みは数えない）', () => {
+  const base = { studentId: 's1', kind: 'koushu' as const, koushuId: 'k1', status: 'scheduled' as const, creditUses: [], note: '', start: '10:00', end: '11:00' };
+  const data = emptyData();
+  data.koushu.push({ id: 'k1', studentId: 's1', season: 'winter', year: 2026, count: 9, memo: '' });
+  const [x, y, z]: Lesson[] = [
+    { ...base, id: 'x', date: '2026-12-26' },
+    { ...base, id: 'y', date: '2026-12-24' },
+    { ...base, id: 'z', date: '2026-12-25', status: 'absent' },
+  ];
+  data.lessons.push(x, y, z);
+  assert.equal(koushuCount(data, y)?.index, 1);
+  assert.equal(koushuCount(data, x)?.index, 2);
+  assert.equal(koushuCount(data, x)?.total, 9);
+  assert.equal(koushuCount(data, z), undefined);
 });
 
 test('消したコマは、ルールを変えても別の日に補充しない', () => {

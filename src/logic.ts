@@ -346,6 +346,17 @@ export function conflictIds(lessons: Lesson[]): Set<string> {
 
 // ---------------------------------------------------------------- 講習
 
+/** 講習コマの「何コマ目 / 購入コマ数」（予定どおりのコマを日付順に数える。名前の横の「冬期 1/9」） */
+export function koushuCount(data: AppData, l: Lesson): { pack: KoushuPack; index: number; total: number } | undefined {
+  const pack = data.koushu.find((k) => k.id === l.koushuId);
+  if (!pack || l.kind !== 'koushu' || l.status !== 'scheduled') return undefined;
+  const index = data.lessons
+    .filter((x) => x.koushuId === pack.id && x.status === 'scheduled')
+    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
+    .findIndex((x) => x.id === l.id);
+  return index >= 0 ? { pack, index: index + 1, total: pack.count } : undefined;
+}
+
 export interface KoushuStats {
   pack: KoushuPack;
   done: number; // 実施済み
