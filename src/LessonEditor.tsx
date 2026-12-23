@@ -36,6 +36,9 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
   const [minutes, setMinutes] = useState(initialMin);
   const [uses, setUses] = useState<CreditUse[]>(editing?.creditUses ?? init.transferUses ?? []);
   const [note, setNote] = useState(editing?.note ?? '');
+  // 振替の理由（休んだ理由）。振替元のコマのメモとして残す
+  const sourceNote = data.lessons.find((l) => l.id === init.transferUses?.[0]?.fromLessonId)?.note ?? '';
+  const [reason, setReason] = useState(sourceNote);
   const [absorbDismissed, setAbsorbDismissed] = useState(false);
 
   // 編集中のコマの最新の状態（振替未定にした直後なども反映）
@@ -132,14 +135,21 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
     };
   };
 
+  /** 振替元のコマをお休みにして、理由を残す（理由を変えていなければ、元のメモはそのまま） */
+  const markSource = (l: Lesson): Lesson => {
+    if (!init.transferUses?.some((u) => u.fromLessonId === l.id)) return l;
+    const newNote = reason === sourceNote ? l.note : reason.trim();
+    if (l.status === 'absent' && l.note === newNote) return l;
+    return { ...l, status: 'absent', note: newNote, edited: true };
+  };
+
   const save = () => {
     const lesson = build();
     if (!lesson) return;
-    const sourceIds = new Set(init.transferUses?.map((u) => u.fromLessonId) ?? []);
     update((d) => {
       const lessons = d.lessons
         .filter((l) => l.id !== lesson.id && l.id !== init.replacesLessonId)
-        .map((l) => (sourceIds.has(l.id) && l.status !== 'absent' ? { ...l, status: 'absent' as const, edited: true } : l));
+        .map(markSource);
       return { ...d, lessons: [...lessons, lesson] };
     });
     onClose();
@@ -149,12 +159,11 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
 
   /** 振替先は未定にする: 振替元を預かりコマ（お休み）にして閉じる。再振替なら動かしていた振替コマを消す */
   const leaveUndecided = () => {
-    const sourceIds = new Set(init.transferUses?.map((u) => u.fromLessonId) ?? []);
     update((d) => ({
       ...d,
       lessons: d.lessons
         .filter((l) => l.id !== init.replacesLessonId)
-        .map((l) => (sourceIds.has(l.id) && l.status !== 'absent' ? { ...l, status: 'absent' as const, edited: true } : l)),
+        .map(markSource),
     }));
     onClose();
   };
@@ -307,6 +316,14 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
             </div>
           )}
 
+          {/* 「未定」を押すとすぐ保存されるので、日付より上に置く */}
+          {isTransferMode && (
+            <label className="field">
+              <span>理由</span>
+              <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="例: 部活、体調不良" />
+            </label>
+          )}
+
           {/* 振替未定のコマは時間などを変えても意味がないので、上のボタンだけ */}
           {!absent && (
           <>
@@ -424,7 +441,7 @@ export function LessonEditor({ init, onClose }: { init: LessonEditorInit; onClos
 
           <label className="field">
             <span>メモ</span>
-            <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="例: 10/28 用事" />
+            <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={isTransferMode ? '' : '例: 10/28 用事'} />
           </label>
           </>
           )}
